@@ -1,6 +1,9 @@
 class Bridges {
   constructor(options = {}) {
     this.maxMisalignment = options.maxMisalignment ?? 32;
+    this.alignmentTolerance = Number.isFinite(options.alignmentTolerance)
+      ? Math.max(0, options.alignmentTolerance)
+      : 0;
     this.bridges = [
       this.createBridge("Bridge A", 0, {
         x: 150,
@@ -49,15 +52,16 @@ class Bridges {
 
       bridge.currentAlignment = node.value;
       bridge.requiredAlignment = node.target;
-      bridge.calibrated = node.value === node.target;
+      bridge.calibrated = Math.abs(node.value - node.target) <= this.alignmentTolerance;
 
       const maximumDeviation = Math.max(
         Math.abs(node.target - (Number.isFinite(node.min) ? node.min : node.target)),
         Math.abs((Number.isFinite(node.max) ? node.max : node.target) - node.target),
         1
       );
-      bridge.alignmentOffset =
-        ((node.value - node.target) / maximumDeviation) * this.maxMisalignment;
+      bridge.alignmentOffset = bridge.calibrated
+        ? 0
+        : ((node.value - node.target) / maximumDeviation) * this.maxMisalignment;
       bridge.y = bridge.baseY + bridge.alignmentOffset;
     }
 
