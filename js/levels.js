@@ -7,6 +7,7 @@ class Levels {
         difficulty: "Beginner",
         description: "A calm first run through the pottery kiln.",
         canvas: { width: 900, height: 600 },
+        timeLimitSeconds: 120,
         startingPosition: { x: 80, y: 372 },
         targetDialValues: [12, 18],
         micrometerNodes: [
@@ -40,7 +41,8 @@ class Levels {
         difficulty: "Expert",
         description: "Precisely tune both bridges while the kiln hazards are active.",
         canvas: { width: 900, height: 600 },
-        startingPosition: { x: 195, y: 372 },
+        timeLimitSeconds: 90,
+        startingPosition: { x: 130, y: 372 },
         targetDialValues: [87, 94],
         micrometerNodes: [
           { x: 275, y: 310, value: 0, min: 0, max: 100, target: 87 },
