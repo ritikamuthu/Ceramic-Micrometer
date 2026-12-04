@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Play Ceramic Micrometer, a precision-focused 2D platform game.">
+    <title>Ceramic Micrometer</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/player.js" defer></script>
+    <script src="js/micrometer.js" defer></script>
+    <script src="js/bridges.js" defer></script>
+    <script src="js/obstacles.js" defer></script>
+    <script src="js/levels.js" defer></script>
+    <script src="js/ui.js" defer></script>
+    <script src="js/game.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="page-shell">
+        <h1>Ceramic Micrometer</h1>
+        <p>Measure carefully, calibrate precisely, and guide your way through each level.</p>
+      </div>
+    </header>
+
+    <main class="page-shell">
+      <section class="game-panel" aria-label="Game">
+        <dl class="game-hud" aria-label="Game status">
+          <div class="hud-item">
+            <dt>Level</dt>
+            <dd id="currentLevel">1</dd>
+          </div>
+          <div class="hud-item">
+            <dt>Score</dt>
+            <dd id="score">0</dd>
+          </div>
+          <div class="hud-item">
+            <dt>Time</dt>
+            <dd id="timer">00:00</dd>
+          </div>
+          <div class="hud-item">
+            <dt>Calibration</dt>
+            <dd><span id="calibration">0</span>%</dd>
+          </div>
+        </dl>
+
+        <div class="game-board">
+          <canvas id="gameCanvas" width="900" height="600" aria-label="Ceramic Micrometer game area">
+            Your browser does not support the HTML canvas. Please use a modern browser to play.
+          </canvas>
+        </div>
+
+        <nav class="game-controls" aria-label="Game controls">
+          <button id="startGameButton" type="button">Start Game</button>
+          <button id="restartButton" type="button">Restart</button>
+          <button id="nextLevelButton" type="button" disabled>Next Level</button>
+        </nav>
+
+        <p id="gameMessage" class="game-message" role="status" aria-live="polite">
+          Welcome! Press Start Game to begin.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>
