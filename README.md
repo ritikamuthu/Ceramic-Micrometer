@@ -29,12 +29,13 @@ calibration controls.
 ### Level 2
 
 Calibrate the longer bridge precisely to 9.0 mm, then reach the destination
-before the 90-second timer expires. Watch for moving thermal cracks and amber
-warnings; press Space or the touch JUMP button to jump before a crack reaches
-the marble. Drifting fog gently dims the target indicator, while the numeric
-calibration reading remains visible in the HUD. Pause or resume with the
-on-screen button, P, or Escape. Reach the destination to earn a score based on
-your remaining time.
+before the 90-second timer expires. Moving thermal cracks cycle through amber
+pre-warning, bright active, and cooling phases; the charging alert gives about
+three seconds to jump with Space or the touch JUMP button, or wait for a safe
+interval. Drifting, gently breathing fog and heat shimmer add atmosphere without
+covering the marble, bridge, or target. Pause or resume with the on-screen
+button, P, or Escape. Reach the destination to earn a score based on your
+remaining time.
 
 Short sound effects are synthesized with the Web Audio API for rolling, jumping,
 micrometer adjustments, calibration, bridge crossing, score awards, hazards,

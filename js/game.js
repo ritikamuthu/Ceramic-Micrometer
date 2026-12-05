@@ -33,8 +33,28 @@
       bridgeOffsetPerUnit: 10,
       timeLimit: 90,
       crackPaths: [
-        { fromX: 280, toX: 600, travelSeconds: 16, phaseSeconds: 0, warningDistance: 130 },
-        { fromX: 280, toX: 600, travelSeconds: 16, phaseSeconds: 16, warningDistance: 130 }
+        {
+          fromX: 280,
+          toX: 600,
+          travelSeconds: 16,
+          phaseSeconds: 0,
+          warningDistance: 130,
+          activationPeriodSeconds: 12,
+          warningSeconds: 3,
+          activeSeconds: 4.5,
+          activationOffsetSeconds: 0
+        },
+        {
+          fromX: 280,
+          toX: 600,
+          travelSeconds: 16,
+          phaseSeconds: 16,
+          warningDistance: 130,
+          activationPeriodSeconds: 12,
+          warningSeconds: 3,
+          activeSeconds: 4.5,
+          activationOffsetSeconds: 5
+        }
       ]
     }
   };
@@ -51,6 +71,7 @@
   const DIAL_RADIUS = 58;
   const MAX_CALIBRATION_PARTICLES = 24;
   const CALIBRATION_PARTICLES_PER_ADJUSTMENT = 4;
+  const SPARK_COLORS = ["#ffa456", "#ffb65e", "#ffd286"];
   const canvas = document.getElementById("gameCanvas");
   const gameBoard = document.getElementById("gameBoard");
   const gamePanel = document.getElementById("gamePanel");
@@ -168,6 +189,21 @@
   const context = canvas.getContext("2d");
   if (!context) {
     throw new Error("Ceramic Micrometer could not initialize a 2D canvas context.");
+  }
+  let reducedEnvironmentalEffects = false;
+
+  const fogSpriteCanvas = document.createElement("canvas");
+  fogSpriteCanvas.width = 256;
+  fogSpriteCanvas.height = 256;
+  const fogSpriteContext = fogSpriteCanvas.getContext("2d");
+  if (fogSpriteContext) {
+    const fogGradient = fogSpriteContext.createRadialGradient(128, 128, 6, 128, 128, 128);
+    fogGradient.addColorStop(0, "rgba(207, 214, 218, 0.62)");
+    fogGradient.addColorStop(0.38, "rgba(194, 203, 208, 0.34)");
+    fogGradient.addColorStop(0.76, "rgba(183, 194, 201, 0.1)");
+    fogGradient.addColorStop(1, "rgba(183, 194, 201, 0)");
+    fogSpriteContext.fillStyle = fogGradient;
+    fogSpriteContext.fillRect(0, 0, fogSpriteCanvas.width, fogSpriteCanvas.height);
   }
 
   class SoundEffects {
@@ -737,6 +773,7 @@
         (CALIBRATION_MAX - CALIBRATION_MIN)) * Math.PI * 2,
     dialPointerId: null,
     dialLastAngle: null,
+    thermalCracks: [],
     destinationReached: false,
     bridgeCrossingSoundPlayed: false,
     lastPauseToggleAt: Number.NEGATIVE_INFINITY,
@@ -1433,55 +1470,88 @@
     context.restore();
   }
 
-  function getThermalCrackPositions(elapsedSeconds = state.elapsedSeconds) {
-    return activeLevel.crackPaths.map((path) => {
+  function resetThermalCracks() {
+    state.thermalCracks.length = 0;
+    for (const path of activeLevel.crackPaths) {
+      state.thermalCracks.push({
+        path,
+        x: path.fromX,
+        previousX: path.fromX,
+        velocityX: 0,
+        warningX: path.fromX,
+        directionSecondsRemaining: 0,
+        activationSecondsRemaining: 0,
+        activationState: "warning"
+      });
+    }
+    updateThermalCracks(true);
+  }
+
+  function updateThermalCracks(resetPrevious = false) {
+    for (const crack of state.thermalCracks) {
+      const path = crack.path;
       const cycleDuration = path.travelSeconds * 2;
-      const cycleTime = (elapsedSeconds + path.phaseSeconds) % cycleDuration;
+      const cycleTime = (state.elapsedSeconds + path.phaseSeconds) % cycleDuration;
       const movingForward = cycleTime < path.travelSeconds;
       const progress = movingForward
         ? cycleTime / path.travelSeconds
         : 1 - (cycleTime - path.travelSeconds) / path.travelSeconds;
       const direction = movingForward ? 1 : -1;
-      const x = path.fromX + (path.toX - path.fromX) * progress;
+      crack.previousX = resetPrevious
+        ? path.fromX + (path.toX - path.fromX) * progress
+        : crack.x;
+      crack.x = path.fromX + (path.toX - path.fromX) * progress;
+      crack.velocityX = direction * (path.toX - path.fromX) / path.travelSeconds;
+      crack.directionSecondsRemaining = movingForward
+        ? path.travelSeconds - cycleTime
+        : cycleDuration - cycleTime;
+      crack.warningX = Math.max(
+        path.fromX,
+        Math.min(path.toX, crack.x + direction * path.warningDistance)
+      );
 
-      return {
-        x,
-        velocityX: direction * (path.toX - path.fromX) / path.travelSeconds,
-        warningX: Math.max(
-          path.fromX,
-          Math.min(path.toX, x + direction * path.warningDistance)
-        )
-      };
-    });
+      const activationPhase =
+        (state.elapsedSeconds + path.activationOffsetSeconds) %
+        path.activationPeriodSeconds;
+      const activePhaseEnd = path.warningSeconds + path.activeSeconds;
+      if (activationPhase < path.warningSeconds) {
+        crack.activationState = "warning";
+        crack.activationSecondsRemaining = path.warningSeconds - activationPhase;
+      } else if (activationPhase < activePhaseEnd) {
+        crack.activationState = "active";
+        crack.activationSecondsRemaining = activePhaseEnd - activationPhase;
+      } else {
+        crack.activationState = "cooling";
+        crack.activationSecondsRemaining =
+          path.activationPeriodSeconds - activationPhase;
+      }
+    }
   }
 
-  function touchesThermalCrack(previousPlayerX, deltaSeconds) {
+  function touchesThermalCrack(previousPlayerX) {
     const safelyOnDestination =
       player.x - player.radius >= DESTINATION_PLATFORM.x;
     if (!player.grounded || safelyOnDestination) return false;
 
     const playerTop = player.y - player.radius;
     const playerBottom = player.y + player.radius;
-    const currentPositions = getThermalCrackPositions();
-    const previousPositions = getThermalCrackPositions(
-      Math.max(0, state.elapsedSeconds - deltaSeconds)
-    );
-    return currentPositions.some(({ x }, index) => {
-      const previousCrackX = previousPositions[index].x;
-      const startDistance = previousPlayerX - previousCrackX;
-      const endDistance = player.x - x;
+    for (const crack of state.thermalCracks) {
+      if (crack.activationState !== "active") continue;
+
+      const startDistance = previousPlayerX - crack.previousX;
+      const endDistance = player.x - crack.x;
       const crossedPath = startDistance * endDistance <= 0;
       const remainedNearPath = Math.min(
         Math.abs(startDistance),
         Math.abs(endDistance)
       ) <= player.radius + 5;
-      if (!crossedPath && !remainedNearPath) return false;
+      if (!crossedPath && !remainedNearPath) continue;
 
-      const crackTop = bridgeSurfaceY(x) - 9;
+      const crackTop = bridgeSurfaceY(crack.x) - 9;
       const crackBottom = WORLD_HEIGHT - 78;
-      return playerBottom >= crackTop &&
-        playerTop <= crackBottom;
-    });
+      if (playerBottom >= crackTop && playerTop <= crackBottom) return true;
+    }
+    return false;
   }
 
   function clearThermalWarning() {
@@ -1497,25 +1567,42 @@
     }
 
     let nearestTime = Number.POSITIVE_INFINITY;
-    getThermalCrackPositions().forEach(({ x, velocityX }) => {
-      const closingSpeed = player.horizontalVelocity - velocityX;
-      const timeToMeet = (x - player.x) / closingSpeed;
-      if (closingSpeed !== 0 && timeToMeet >= 0 && timeToMeet < nearestTime) {
+    let chargingCrackNearby = false;
+    for (const crack of state.thermalCracks) {
+      if (crack.activationState === "warning" &&
+          Math.abs(crack.x - player.x) <= 380) {
+        chargingCrackNearby = true;
+      }
+
+      if (crack.activationState !== "active") continue;
+      const closingSpeed = player.horizontalVelocity - crack.velocityX;
+      const timeToMeet = (crack.x - player.x) / closingSpeed;
+      const safePredictionHorizon = Math.min(
+        crack.activationSecondsRemaining,
+        crack.directionSecondsRemaining
+      );
+      if (closingSpeed !== 0 && timeToMeet >= 0 &&
+          timeToMeet <= safePredictionHorizon && timeToMeet < nearestTime) {
         nearestTime = timeToMeet;
       }
-    });
+    }
 
-    if (nearestTime > 2.4) {
+    const isImminent = nearestTime <= 0.9;
+    let warning = "";
+    if (nearestTime <= 2.4) {
+      warning = isImminent
+        ? player.grounded
+          ? "THERMAL CRACK CLOSE — JUMP NOW"
+          : "CRACK AHEAD — STAY AIRBORNE"
+        : "THERMAL CRACK APPROACHING — GET READY TO JUMP";
+    } else if (chargingCrackNearby) {
+      warning = "THERMAL CRACK CHARGING — KEEP CLEAR";
+    }
+    if (!warning) {
       clearThermalWarning();
       return;
     }
 
-    const isImminent = nearestTime <= 0.9;
-    const warning = isImminent
-      ? player.grounded
-        ? "THERMAL CRACK CLOSE — JUMP NOW"
-        : "CRACK AHEAD — STAY AIRBORNE"
-      : "THERMAL CRACK APPROACHING — GET READY TO JUMP";
     if (hazardWarningDisplay.textContent !== warning) {
       hazardWarningDisplay.textContent = warning;
     }
@@ -1724,6 +1811,7 @@
     state.levelNumber = activeLevel.number;
     document.body.classList.toggle("is-level-two", activeLevel.number === 2);
     state.elapsedSeconds = 0;
+    resetThermalCracks();
     state.timeRemaining = activeLevel.timeLimit;
     state.timerWarning = null;
     if (resetScore) {
@@ -2103,6 +2191,8 @@
 
   function drawChamber(time) {
     const advanced = activeLevel.number === 2;
+    const heatGlow = 0.15 +
+      (Math.sin(state.elapsedSeconds * 0.68) + 1) * 0.012;
     const wall = context.createLinearGradient(0, 25, 0, 510);
     wall.addColorStop(0, advanced ? "#352634" : "#43291f");
     wall.addColorStop(0.55, advanced ? "#302128" : "#38221b");
@@ -2122,7 +2212,9 @@
     const archShade = context.createRadialGradient(450, 138, 30, 450, 240, 520);
     archShade.addColorStop(
       0,
-      advanced ? "rgba(227, 95, 78, 0.15)" : "rgba(228, 143, 82, 0.13)"
+      advanced
+        ? `rgba(227, 95, 78, ${heatGlow})`
+        : "rgba(228, 143, 82, 0.13)"
     );
     archShade.addColorStop(1, "rgba(14, 9, 8, 0.3)");
     context.fillStyle = archShade;
@@ -2134,6 +2226,7 @@
     drawKilnLights(time);
     drawTiledFloor();
     if (advanced) {
+      if (!reducedEnvironmentalEffects) drawThermalHaze();
       drawDriftingFog();
     }
     drawFloatingSparks(time);
@@ -2776,76 +2869,105 @@
   }
 
   function drawThermalCracks() {
-    const positions = getThermalCrackPositions();
-    positions.forEach(({ x, warningX }, index) => {
-      const surfaceY = bridgeSurfaceY(x);
+    for (let index = 0; index < state.thermalCracks.length; index += 1) {
+      const crack = state.thermalCracks[index];
+      const surfaceY = bridgeSurfaceY(crack.x);
       const floorY = 500;
-      const crackPhase = state.elapsedSeconds * 4 + index * 2.4;
-      const points = [];
-      for (let step = 0; step <= 7; step += 1) {
-        const progress = step / 7;
-        const y = surfaceY - 5 + (floorY - surfaceY + 5) * progress;
-        const jitter = Math.sin(step * 2.9 + crackPhase) * (step === 0 ? 1 : 5);
-        points.push({ x: x + jitter, y });
-      }
+      const crackPhase = state.elapsedSeconds * 3.2 + index * 2.4;
+      const isActive = crack.activationState === "active";
+      const isWarning = crack.activationState === "warning";
+      const crackColor = isActive ? "#ff5b38" : isWarning ? "#ffc56d" : "#b96e4b";
 
       context.save();
       context.lineCap = "round";
       context.lineJoin = "round";
       context.beginPath();
-      points.forEach((point, pointIndex) => {
-        if (pointIndex === 0) context.moveTo(point.x, point.y);
-        else context.lineTo(point.x, point.y);
-      });
-      context.shadowColor = "#ff492b";
-      context.shadowBlur = 20;
-      context.strokeStyle = "rgba(255, 74, 39, 0.78)";
-      context.lineWidth = 8;
+      for (let step = 0; step <= 7; step += 1) {
+        const progress = step / 7;
+        const y = surfaceY - 5 + (floorY - surfaceY + 5) * progress;
+        const jitter = Math.sin(step * 2.9 + crackPhase) * (step === 0 ? 1 : 5);
+        const pointX = crack.x + jitter;
+        if (step === 0) context.moveTo(pointX, y);
+        else context.lineTo(pointX, y);
+      }
+      context.globalAlpha = isActive ? 1 : isWarning ? 0.88 : 0.52;
+      context.shadowColor = crackColor;
+      context.shadowBlur = (isActive ? 20 : isWarning ? 13 : 4) *
+        (reducedEnvironmentalEffects ? 0.55 : 1);
+      context.strokeStyle = crackColor;
+      context.lineWidth = isActive ? 8 : isWarning ? 7 : 5;
       context.stroke();
       context.shadowBlur = 0;
-      context.strokeStyle = "#ffd083";
-      context.lineWidth = 2;
+      context.strokeStyle = isActive ? "#ffd083" : isWarning ? "#fff0be" : "#d59a70";
+      context.lineWidth = isActive ? 2 : 1.5;
       context.stroke();
 
       const branchY = surfaceY - 3;
       context.beginPath();
-      context.moveTo(x, branchY);
-      context.lineTo(x - 13, branchY - 7);
-      context.lineTo(x - 21, branchY - 6);
-      context.moveTo(x, branchY + 2);
-      context.lineTo(x + 12, branchY + 8);
-      context.lineTo(x + 20, branchY + 5);
-      context.strokeStyle = "rgba(255, 117, 55, 0.9)";
-      context.lineWidth = 3;
+      context.moveTo(crack.x, branchY);
+      context.lineTo(crack.x - 13, branchY - 7);
+      context.lineTo(crack.x - 21, branchY - 6);
+      context.moveTo(crack.x, branchY + 2);
+      context.lineTo(crack.x + 12, branchY + 8);
+      context.lineTo(crack.x + 20, branchY + 5);
+      context.strokeStyle = crackColor;
+      context.lineWidth = isActive ? 3 : 2;
       context.stroke();
       context.restore();
 
-      const warningY = bridgeSurfaceY(warningX) - 33;
-      const warningPulse = 0.72 + (Math.sin(state.elapsedSeconds * 6 + index) + 1) * 0.14;
-      context.save();
-      context.globalAlpha = warningPulse;
-      context.fillStyle = "#ffc46e";
-      context.shadowColor = "#ff7d32";
-      context.shadowBlur = 12;
-      context.beginPath();
-      context.moveTo(warningX, warningY + 13);
-      context.lineTo(warningX - 10, warningY - 6);
-      context.lineTo(warningX + 10, warningY - 6);
-      context.closePath();
-      context.fill();
-      context.shadowBlur = 0;
-      context.fillStyle = "#572a1d";
-      context.font = "800 12px 'Segoe UI', sans-serif";
-      context.textAlign = "center";
-      context.fillText("!", warningX, warningY + 7);
-      context.restore();
-    });
+      if (crack.activationState !== "cooling") {
+        const warningX = crack.warningX;
+        const warningY = bridgeSurfaceY(warningX) - 33;
+        const warningPulse = 0.72 +
+          (Math.sin(state.elapsedSeconds * 6 + index) + 1) * 0.14;
+        context.save();
+        context.globalAlpha = warningPulse;
+        context.fillStyle = isActive ? "#ff7952" : "#ffc46e";
+        context.shadowColor = isActive ? "#ff492b" : "#ffad4b";
+        context.shadowBlur = (isActive ? 16 : 12) *
+          (reducedEnvironmentalEffects ? 0.6 : 1);
+        context.beginPath();
+        context.moveTo(warningX, warningY + 13);
+        context.lineTo(warningX - 10, warningY - 6);
+        context.lineTo(warningX + 10, warningY - 6);
+        context.closePath();
+        context.fill();
+        context.shadowBlur = 0;
+        context.fillStyle = "#572a1d";
+        context.font = "800 12px 'Segoe UI', sans-serif";
+        context.textAlign = "center";
+        context.fillText("!", warningX, warningY + 7);
+        context.restore();
+      }
+    }
   }
 
   function getFogOpacity() {
-    return activeLevel.number === 2
-      ? Math.min(0.28, state.elapsedSeconds * 0.015)
-      : 0;
+    if (activeLevel.number !== 2) return 0;
+    const densityRamp = 1 - Math.exp(-state.elapsedSeconds / 22);
+    const densityBreath = (Math.sin(state.elapsedSeconds * 0.24 + 0.5) + 1) / 2;
+    return 0.065 + densityRamp * 0.105 + densityBreath * 0.025;
+  }
+
+  function drawThermalHaze() {
+    context.save();
+    context.globalCompositeOperation = "screen";
+    for (let band = 0; band < 3; band += 1) {
+      const baseY = 326 + band * 58 +
+        Math.sin(state.elapsedSeconds * 0.7 + band * 1.8) * 3;
+      context.globalAlpha = 0.045 + (Math.sin(state.elapsedSeconds * 1.1 + band) + 1) * 0.012;
+      context.strokeStyle = "#ffb67e";
+      context.lineWidth = 5;
+      context.beginPath();
+      for (let point = 0; point <= 15; point += 1) {
+        const x = 35 + point * 55;
+        const y = baseY + Math.sin(x * 0.035 + state.elapsedSeconds * 1.4 + band) * 2.5;
+        if (point === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      }
+      context.stroke();
+    }
+    context.restore();
   }
 
   function drawDriftingFog() {
@@ -2853,39 +2975,84 @@
     if (opacity <= 0) return;
 
     context.save();
-    for (let layer = 0; layer < 3; layer += 1) {
+    const layerCount = reducedEnvironmentalEffects ? 3 : 4;
+    for (let layer = 0; layer < layerCount; layer += 1) {
+      const baseRadius = (reducedEnvironmentalEffects ? 158 : 172) + layer * 9;
+      const radius = baseRadius *
+        (1 + Math.sin(state.elapsedSeconds * 0.14 + layer * 1.7) * 0.035);
+      const span = WORLD_WIDTH + baseRadius * 2;
       const drift = (
-        state.elapsedSeconds * (8 + layer * 2) + layer * 118
-      ) % 310;
-      const x = 600 + drift;
-      const y = 342 + Math.sin(state.elapsedSeconds / 1.55 + layer * 1.8) * 32;
-      const radius = 122 + layer * 12;
-      const fog = context.createRadialGradient(x, y, 4, x, y, radius);
-      fog.addColorStop(0, `rgba(202, 202, 199, ${opacity * 0.48})`);
-      fog.addColorStop(0.58, `rgba(181, 190, 191, ${opacity * 0.24})`);
-      fog.addColorStop(1, "rgba(181, 190, 191, 0)");
-      context.fillStyle = fog;
-      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+        state.elapsedSeconds * (8 + layer * 1.6) + layer * span / layerCount
+      ) % span;
+      const x = 30 - baseRadius + drift;
+      const y = 250 + layer * 55 +
+        Math.sin(state.elapsedSeconds * 0.17 + layer * 1.5) * 25;
+
+      context.globalAlpha = opacity * (0.82 + layer * 0.06);
+      if (fogSpriteContext) {
+        context.drawImage(
+          fogSpriteCanvas,
+          x - radius,
+          y - radius,
+          radius * 2,
+          radius * 2
+        );
+      } else {
+        const fog = context.createRadialGradient(x, y, 5, x, y, radius);
+        fog.addColorStop(0, `rgba(207, 214, 218, ${opacity * 0.62})`);
+        fog.addColorStop(0.38, `rgba(194, 203, 208, ${opacity * 0.34})`);
+        fog.addColorStop(1, "rgba(183, 194, 201, 0)");
+        context.fillStyle = fog;
+        context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
     }
     context.restore();
   }
 
   function drawFloatingSparks(time) {
     const advanced = activeLevel.number === 2;
-    const sparkCount = Math.min(24, Math.max(12, Math.floor(canvas.width / 40)));
+    const motionTime = advanced ? state.elapsedSeconds * 1000 : time;
+    const sparkCount = reducedEnvironmentalEffects
+      ? Math.min(16, Math.max(10, Math.floor(canvas.width / 70)))
+      : Math.min(24, Math.max(12, Math.floor(canvas.width / 40)));
+    context.save();
     for (let index = 0; index < sparkCount; index += 1) {
       const seed = index * 73.7;
-      const x = 145 + ((seed * 1.73) % 610);
-      const travel = (time * (0.012 + (index % 4) * 0.004) + seed * 2.1) % 430;
+      const ember = advanced && index % (reducedEnvironmentalEffects ? 8 : 6) === 0;
+      const x = 145 + ((seed * 1.73) % 610) +
+        (advanced ? Math.sin(state.elapsedSeconds * 0.42 + index) * 11 : 0);
+      const travel = (motionTime * (0.012 + (index % 4) * 0.004) + seed * 2.1) % 430;
       const y = 477 - travel;
-      const flicker = (0.2 + (Math.sin(time / 290 + seed) + 1) * 0.3) *
+      const flicker = (0.2 + (Math.sin(motionTime / 290 + seed) + 1) * 0.3) *
         (advanced ? 1 : 0.68);
       const radius = (1 + (index % 3) * 0.45) * (advanced ? 1.1 : 0.9);
-      context.fillStyle = `rgba(255, ${164 + (index % 3) * 24}, 86, ${flicker})`;
+      context.globalAlpha = flicker;
+      context.shadowColor = ember ? "#ff7338" : "transparent";
+      context.shadowBlur = ember ? (reducedEnvironmentalEffects ? 5 : 9) : 0;
+      context.fillStyle = SPARK_COLORS[index % SPARK_COLORS.length];
       context.beginPath();
-      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.ellipse(
+        x,
+        y,
+        radius * (ember ? 1.15 : 1),
+        radius * (ember ? 1.8 : 1),
+        0,
+        0,
+        Math.PI * 2
+      );
       context.fill();
+      context.shadowBlur = 0;
+      if (ember) {
+        context.globalAlpha = flicker * 0.7;
+        context.strokeStyle = "#ffa457";
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(x, y + radius * 2);
+        context.lineTo(x - Math.sin(motionTime / 180 + seed) * 2, y + radius * 4);
+        context.stroke();
+      }
     }
+    context.restore();
   }
 
   function drawSceneLabel() {
@@ -2925,6 +3092,7 @@
     const mobileDisplay = window.matchMedia(
       "(max-width: 760px), (pointer: coarse) and (hover: none)"
     ).matches;
+    reducedEnvironmentalEffects = mobileDisplay;
     const pixelRatio = Math.min(window.devicePixelRatio || 1, mobileDisplay ? 1.5 : 2);
     const pixelWidth = Math.max(1, Math.round(bounds.width * pixelRatio));
     const pixelHeight = Math.max(1, Math.round(bounds.height * pixelRatio));
@@ -2993,6 +3161,7 @@
 
     if (state.phase === "running") {
       state.elapsedSeconds += Math.max(0, deltaSeconds);
+      updateThermalCracks();
       if (activeLevel.timeLimit !== null) {
         state.timeRemaining = Math.max(0, activeLevel.timeLimit - state.elapsedSeconds);
         updateTimerWarning();
@@ -3021,7 +3190,7 @@
         updateLevelProgress();
         updateThermalWarning();
         if (state.phase === "running" && activeLevel.crackPaths.length > 0 &&
-            touchesThermalCrack(previousPlayerX, deltaSeconds)) {
+            touchesThermalCrack(previousPlayerX)) {
           soundEffects.playCrack();
           penalizeScore(THERMAL_CRACK_PENALTY);
           failLevel("A moving thermal crack struck the marble. Restart and jump over the glowing fissures.");
