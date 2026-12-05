@@ -911,6 +911,9 @@
       this.grounded = true;
       this.inputDirection = 0;
       this.jumpEnabled = false;
+      this.idleTime = 0;
+      this.landingAnimationTime = null;
+      this.landingParticles = [];
     }
 
     setMovement(left, right) {
@@ -927,6 +930,9 @@
 
     update(deltaSeconds, bridgeCalibrated) {
       if (deltaSeconds <= 0) return;
+
+      const wasGrounded = this.grounded;
+      const landingSpeed = Math.max(0, this.verticalVelocity);
 
       if (this.inputDirection !== 0) {
         this.horizontalVelocity += this.inputDirection * this.acceleration * deltaSeconds;
@@ -1015,14 +1021,64 @@
         this.grounded = true;
       }
 
-      const spinRate = this.horizontalVelocity === 0
-        ? 0.22
-        : this.horizontalVelocity / this.radius;
-      this.rollingAngle += spinRate * deltaSeconds;
+      if (!wasGrounded && this.grounded) {
+        this.landingAnimationTime = 0;
+        const particleCount = Math.min(
+          8 - this.landingParticles.length,
+          Math.max(4, 3 + Math.floor(landingSpeed / 55))
+        );
+        for (let index = 0; index < particleCount; index += 1) {
+          this.landingParticles.push({
+            x: this.x + (Math.random() - 0.5) * this.radius * 1.5,
+            y: this.y + this.radius * 0.82,
+            velocityX: (Math.random() - 0.5) * 100,
+            velocityY: -28 - Math.random() * 78,
+            age: 0,
+            lifetime: 0.24 + Math.random() * 0.18,
+            radius: 1.1 + Math.random() * 1.6
+          });
+        }
+      }
+
+      this.idleTime += deltaSeconds;
+      if (this.landingAnimationTime !== null) {
+        this.landingAnimationTime += deltaSeconds;
+        if (this.landingAnimationTime >= 0.46) this.landingAnimationTime = null;
+      }
+      for (let index = this.landingParticles.length - 1; index >= 0; index -= 1) {
+        const particle = this.landingParticles[index];
+        particle.age += deltaSeconds;
+        particle.velocityY += 260 * deltaSeconds;
+        particle.x += particle.velocityX * deltaSeconds;
+        particle.y += particle.velocityY * deltaSeconds;
+        if (particle.age >= particle.lifetime) {
+          this.landingParticles.splice(index, 1);
+        }
+      }
+
+      this.rollingAngle += (this.horizontalVelocity / this.radius) * deltaSeconds;
     }
 
     draw(ctx) {
-      const shadowY = this.y + this.radius + 2;
+      const landingTime = this.landingAnimationTime;
+      const landingCompression = landingTime === null
+        ? 0
+        : Math.exp(-landingTime * 22);
+      const bounceWave = landingTime === null
+        ? 0
+        : Math.sin(landingTime * 28) * Math.exp(-landingTime * 7);
+      const isIdle = this.grounded &&
+        Math.abs(this.horizontalVelocity) < 5 &&
+        landingTime === null;
+      const idleWave = isIdle ? Math.sin(this.idleTime * 2.6) : 0;
+      const visualY = this.y -
+        Math.abs(bounceWave) * this.radius * 0.16 +
+        (isIdle ? idleWave * 0.45 : 0);
+      const scaleX = 1 + landingCompression * 0.11 -
+        Math.abs(bounceWave) * 0.035 + (isIdle ? idleWave * 0.004 : 0);
+      const scaleY = 1 - landingCompression * 0.14 +
+        Math.abs(bounceWave) * 0.04 - (isIdle ? idleWave * 0.004 : 0);
+      const shadowY = visualY + this.radius + 2;
       const shadow = ctx.createRadialGradient(
         this.x,
         shadowY,
@@ -1034,12 +1090,53 @@
       shadow.addColorStop(0, "rgba(14, 8, 6, 0.6)");
       shadow.addColorStop(1, "rgba(14, 8, 6, 0)");
       ctx.fillStyle = shadow;
-      ellipsePath(ctx, this.x, shadowY, this.radius * 1.7, this.radius * 0.65, 0, Math.PI * 2);
+      ellipsePath(
+        ctx,
+        this.x,
+        shadowY,
+        this.radius * (1.7 + landingCompression * 0.16),
+        this.radius * (0.65 - landingCompression * 0.08),
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
 
+      for (const particle of this.landingParticles) {
+        const progress = particle.age / particle.lifetime;
+        const alpha = Math.max(0, 1 - progress);
+        ctx.globalAlpha = alpha * 0.72;
+        ctx.fillStyle = progress < 0.45 ? "#ffd28a" : "#df9660";
+        ctx.beginPath();
+        ctx.arc(
+          particle.x,
+          particle.y,
+          particle.radius * (1 - progress * 0.35),
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
       ctx.save();
-      ctx.translate(this.x, this.y);
+      ctx.translate(this.x, visualY);
       ctx.rotate(this.rollingAngle);
+      ctx.scale(scaleX, scaleY);
+
+      const ambientGlow = ctx.createRadialGradient(
+        0,
+        0,
+        this.radius * 0.65,
+        0,
+        0,
+        this.radius * 1.35
+      );
+      ambientGlow.addColorStop(0, "rgba(255, 190, 92, 0.15)");
+      ambientGlow.addColorStop(1, "rgba(255, 152, 62, 0)");
+      ctx.fillStyle = ambientGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius * 1.35, 0, Math.PI * 2);
+      ctx.fill();
 
       const glaze = ctx.createRadialGradient(
         -this.radius * 0.4,
@@ -1081,6 +1178,33 @@
       ctx.arc(-this.radius * 0.28, -this.radius * 0.34, this.radius * 0.62, 0, Math.PI * 2);
       ctx.fill();
 
+      const glintX = -this.radius * 0.32 +
+        Math.sin(this.rollingAngle * 0.18 + this.idleTime * 0.7) * this.radius * 0.08;
+      const glintY = -this.radius * 0.42;
+      const specular = ctx.createRadialGradient(
+        glintX,
+        glintY,
+        0,
+        glintX,
+        glintY,
+        this.radius * 0.2
+      );
+      specular.addColorStop(0, "rgba(255, 255, 252, 0.96)");
+      specular.addColorStop(0.24, "rgba(255, 250, 225, 0.78)");
+      specular.addColorStop(1, "rgba(255, 245, 220, 0)");
+      ctx.fillStyle = specular;
+      ctx.beginPath();
+      ctx.ellipse(
+        glintX,
+        glintY,
+        this.radius * 0.2,
+        this.radius * 0.11,
+        -0.5,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
       ctx.strokeStyle = "rgba(255, 235, 186, 0.45)";
       ctx.lineWidth = Math.max(1, this.radius * 0.08);
       ctx.lineCap = "round";
@@ -1107,6 +1231,11 @@
       ctx.beginPath();
       ctx.arc(-this.radius * 0.42, -this.radius * 0.46, this.radius * 0.12, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 238, 0.58)";
+      ctx.lineWidth = Math.max(0.8, this.radius * 0.035);
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius - 1, -2.72, -1.72);
+      ctx.stroke();
       ctx.restore();
 
       ctx.strokeStyle = "rgba(83, 35, 21, 0.72)";

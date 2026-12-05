@@ -5,6 +5,9 @@
 Ceramic Micrometer is a 2D browser game with a pottery-kiln theme. The responsive
 Canvas scene features tiled kiln chambers, pottery, glowing lights, an
 adjustable micrometer bridge, and a glossy ceramic marble.
+The marble's roll follows its movement speed and direction, with a quiet idle
+motion, a brief landing squash and bounce, a few short-lived landing particles,
+and animated glaze reflections.
 
 The HUD shows the countdown in MM:SS, warns at 20 seconds, and intensifies its
 visual warning at 10 seconds. It also shows calibration status and animated
