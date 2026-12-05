@@ -27,7 +27,7 @@
         <dl class="game-hud" aria-label="Game status">
           <div class="hud-item">
             <dt>Level</dt>
-            <dd id="currentLevel">1</dd>
+            <dd id="currentLevel">LEVEL 1</dd>
           </div>
           <div class="hud-item">
             <dt>Score</dt>
@@ -47,9 +47,32 @@
                 class="calibration-indicator"
                 aria-label="Bridge misaligned"
               >●</span>
+              <small class="calibration-target">
+                Target: <span id="calibrationTargetValue">7.5</span> mm
+              </small>
+            </dd>
+          </div>
+          <div class="hud-item progress-hud-item">
+            <dt>Progress</dt>
+            <dd class="progress-readout">
+              <span id="levelProgressValue">0%</span>
+              <progress id="levelProgress" max="100" value="0" aria-label="Level 1 progress">0%</progress>
             </dd>
           </div>
         </dl>
+
+        <aside class="level-tutorial" aria-labelledby="tutorialTitle">
+          <h2 id="tutorialTitle">Level 1 · Quick guide</h2>
+          <p>
+            Use <strong>PLUS / MINUS</strong>, <strong>Q / E</strong>, or drag
+            the dial to reach <strong>7.5 mm</strong>. When the indicator turns
+            green, roll right with <strong>RIGHT / D</strong> to cross the bridge.
+          </p>
+        </aside>
+
+        <div class="game-controls">
+          <button id="startGameButton" type="button">Start Game</button>
+        </div>
 
         <div class="game-board">
           <canvas
@@ -104,13 +127,26 @@
               RIGHT <span aria-hidden="true">&rarr;</span>
             </button>
           </div>
+          <div
+            id="completionScreen"
+            class="completion-screen"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="completionTitle"
+            hidden
+          >
+            <div class="completion-card">
+              <p class="completion-eyebrow">BEGINNER POTTERY KILN CHAMBER</p>
+              <h2 id="completionTitle">LEVEL 1 COMPLETED</h2>
+              <p>The bridge held. You made it safely to the destination.</p>
+              <p class="completion-time">Time: <span id="completionTime">00:00</span></p>
+              <button id="restartLevelButton" type="button">Play Level 1 Again</button>
+            </div>
+          </div>
         </div>
 
-        <div class="game-controls">
-          <button id="startGameButton" type="button">Start Game</button>
-        </div>
         <p id="gameMessage" class="game-message" role="status" aria-live="polite">
-          Welcome! Press Start Game to begin the prototype.
+          Welcome! Press Start Game to begin Level 1.
         </p>
       </section>
 

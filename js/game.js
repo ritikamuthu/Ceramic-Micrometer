@@ -10,6 +10,7 @@
   const CALIBRATION_MIN = 0;
   const CALIBRATION_MAX = 10;
   const CALIBRATION_STEP = 0.5;
+  const INITIAL_CALIBRATION = 2;
   const CALIBRATION_TARGET = 7.5;
   const CALIBRATION_TOLERANCE = 0.25;
   const BRIDGE_OFFSET_PER_UNIT = 8;
@@ -24,14 +25,23 @@
   const leftControl = document.getElementById("moveLeftButton");
   const rightControl = document.getElementById("moveRightButton");
   const calibrationValueDisplay = document.getElementById("calibrationValue");
+  const calibrationTargetDisplay = document.getElementById("calibrationTargetValue");
   const calibrationIndicator = document.getElementById("calibrationIndicator");
   const calibrationMinusButton = document.getElementById("calibrationMinusButton");
   const calibrationPlusButton = document.getElementById("calibrationPlusButton");
+  const levelProgressDisplay = document.getElementById("levelProgress");
+  const levelProgressValueDisplay = document.getElementById("levelProgressValue");
+  const completionScreen = document.getElementById("completionScreen");
+  const completionTimeDisplay = document.getElementById("completionTime");
+  const restartLevelButton = document.getElementById("restartLevelButton");
 
   if (!canvas || !startButton || !levelDisplay || !scoreDisplay ||
       !timerDisplay || !messageDisplay || !leftControl || !rightControl ||
-      !calibrationValueDisplay || !calibrationIndicator ||
-      !calibrationMinusButton || !calibrationPlusButton) {
+      !calibrationValueDisplay || !calibrationTargetDisplay ||
+      !calibrationIndicator || !calibrationMinusButton ||
+      !calibrationPlusButton || !levelProgressDisplay ||
+      !levelProgressValueDisplay || !completionScreen ||
+      !completionTimeDisplay || !restartLevelButton) {
     throw new Error("Ceramic Micrometer could not initialize: a required game element is missing.");
   }
 
@@ -47,8 +57,8 @@
     scale: 1,
     offsetX: 0,
     offsetY: 0,
-    calibration: 2,
-    bridgeOffset: (2 - CALIBRATION_TARGET) * BRIDGE_OFFSET_PER_UNIT,
+    calibration: INITIAL_CALIBRATION,
+    bridgeOffset: (INITIAL_CALIBRATION - CALIBRATION_TARGET) * BRIDGE_OFFSET_PER_UNIT,
     dialPointerId: null,
     dialLastAngle: null,
     destinationReached: false
@@ -70,20 +80,24 @@
   class Player {
     constructor(platform) {
       this.radius = 19;
-      this.x = platform.x + platform.width * 0.62;
-      this.y = platform.y - this.radius;
-      this.horizontalVelocity = 0;
-      this.verticalVelocity = 0;
       this.gravity = 900;
-      this.rollingAngle = 0;
-      this.grounded = true;
       this.platform = platform;
       this.destinationPlatform = DESTINATION_PLATFORM;
-      this.inputDirection = 0;
       this.acceleration = 900;
       this.friction = 1250;
       this.maxSpeed = 210;
       this.jumpSpeed = 350;
+      this.reset();
+    }
+
+    reset() {
+      this.x = this.platform.x + this.platform.width * 0.62;
+      this.y = this.platform.y - this.radius;
+      this.horizontalVelocity = 0;
+      this.verticalVelocity = 0;
+      this.rollingAngle = 0;
+      this.grounded = true;
+      this.inputDirection = 0;
       this.jumpEnabled = false;
     }
 
@@ -319,12 +333,40 @@
 
   function updateCalibrationDisplay() {
     calibrationValueDisplay.textContent = state.calibration.toFixed(1);
+    calibrationTargetDisplay.textContent = CALIBRATION_TARGET.toFixed(1);
     const calibrated = isBridgeCalibrated();
     calibrationIndicator.classList.toggle("is-safe", calibrated);
     calibrationIndicator.setAttribute(
       "aria-label",
       calibrated ? "Bridge safely aligned" : "Bridge misaligned"
     );
+    updateLevelProgress();
+  }
+
+  function updateLevelProgress() {
+    let progress;
+    if (state.destinationReached) {
+      progress = 100;
+    } else if (isBridgeCalibrated()) {
+      const crossingStart = START_PLATFORM.x + START_PLATFORM.width - player.radius;
+      const crossingEnd = DESTINATION_PLATFORM.x + DESTINATION_PLATFORM.width * 0.58;
+      const crossingProgress = Math.max(
+        0,
+        Math.min(1, (player.x - crossingStart) / (crossingEnd - crossingStart))
+      );
+      progress = 50 + crossingProgress * 50;
+    } else {
+      const startingDistance = Math.abs(INITIAL_CALIBRATION - CALIBRATION_TARGET);
+      const calibrationProgress = 1 -
+        Math.abs(state.calibration - CALIBRATION_TARGET) / startingDistance;
+      progress = Math.max(0, Math.min(1, calibrationProgress)) * 50;
+    }
+
+    const displayedProgress = Math.round(progress);
+    levelProgressDisplay.value = progress;
+    levelProgressDisplay.textContent = `${displayedProgress}%`;
+    levelProgressValueDisplay.textContent = `${displayedProgress}%`;
+    levelProgressDisplay.setAttribute("aria-valuetext", `${displayedProgress}% complete`);
   }
 
   function adjustCalibration(amount) {
@@ -358,6 +400,57 @@
         ? "Bridge aligned! Roll right to cross to the destination."
         : "Bridge alignment lost. Recalibrate before crossing.";
     }
+  }
+
+  function completeLevel() {
+    if (state.phase !== "running" || state.destinationReached) return;
+
+    state.destinationReached = true;
+    state.phase = "completed";
+    releaseAllInputs();
+    player.horizontalVelocity = 0;
+    player.verticalVelocity = 0;
+    state.dialPointerId = null;
+    state.dialLastAngle = null;
+    leftControl.disabled = true;
+    rightControl.disabled = true;
+    calibrationMinusButton.disabled = true;
+    calibrationPlusButton.disabled = true;
+    scoreDisplay.textContent = "100";
+    timerDisplay.textContent = formatTime(state.elapsedSeconds);
+    completionTimeDisplay.textContent = formatTime(state.elapsedSeconds);
+    completionScreen.hidden = false;
+    messageDisplay.textContent = "LEVEL 1 COMPLETED! You reached the destination safely.";
+    updateLevelProgress();
+    restartLevelButton.focus();
+  }
+
+  function resetLevel() {
+    state.phase = "ready";
+    state.elapsedSeconds = 0;
+    state.lastFrameTime = null;
+    state.calibration = INITIAL_CALIBRATION;
+    state.bridgeOffset = (INITIAL_CALIBRATION - CALIBRATION_TARGET) *
+      BRIDGE_OFFSET_PER_UNIT;
+    state.dialPointerId = null;
+    state.dialLastAngle = null;
+    state.destinationReached = false;
+    player.reset();
+    releaseAllInputs();
+    levelDisplay.textContent = "LEVEL 1";
+    scoreDisplay.textContent = "0";
+    timerDisplay.textContent = "00:00";
+    startButton.disabled = false;
+    startButton.textContent = "Start Game";
+    leftControl.disabled = true;
+    rightControl.disabled = true;
+    calibrationMinusButton.disabled = true;
+    calibrationPlusButton.disabled = true;
+    completionScreen.hidden = true;
+    document.body.classList.remove("is-playing");
+    messageDisplay.textContent = "Welcome! Press Start Game to begin Level 1.";
+    updateCalibrationDisplay();
+    startButton.focus();
   }
 
   function canvasPoint(event) {
@@ -1173,15 +1266,15 @@
       state.elapsedSeconds += Math.max(0, deltaSeconds);
       timerDisplay.textContent = formatTime(state.elapsedSeconds);
       updateBridge(deltaSeconds);
+      player.update(deltaSeconds, isBridgeCalibrated());
+      updateLevelProgress();
+      if (player.grounded &&
+          player.x >= DESTINATION_PLATFORM.x + DESTINATION_PLATFORM.width * 0.58) {
+        completeLevel();
+      }
     }
 
     state.lastFrameTime = timestamp;
-    player.update(deltaSeconds, isBridgeCalibrated());
-    if (!state.destinationReached && player.grounded &&
-        player.x >= DESTINATION_PLATFORM.x + DESTINATION_PLATFORM.width * 0.58) {
-      state.destinationReached = true;
-      messageDisplay.textContent = "Destination reached! The calibrated bridge held.";
-    }
     render(timestamp);
     window.requestAnimationFrame(animate);
   }
@@ -1191,6 +1284,7 @@
 
     state.phase = "running";
     player.jumpEnabled = true;
+    levelDisplay.textContent = "LEVEL 1";
     startButton.disabled = true;
     startButton.textContent = "In Progress";
     leftControl.disabled = false;
@@ -1198,10 +1292,15 @@
     calibrationMinusButton.disabled = false;
     calibrationPlusButton.disabled = false;
     document.body.classList.add("is-playing");
+    window.scrollTo(0, 0);
     updateCalibrationDisplay();
-    messageDisplay.textContent = `Calibrate the bridge to ${CALIBRATION_TARGET.toFixed(1)} mm before crossing.`;
+    messageDisplay.textContent =
+      `Set the micrometer to ${CALIBRATION_TARGET.toFixed(1)} mm with PLUS / MINUS, then roll right.`;
   });
 
+  restartLevelButton.addEventListener("click", resetLevel);
+
+  levelDisplay.textContent = "LEVEL 1";
   updateCalibrationDisplay();
   if ("ResizeObserver" in window) {
     const canvasResizeObserver = new ResizeObserver(resizeCanvas);

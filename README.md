@@ -6,12 +6,11 @@ Ceramic Micrometer is a 2D browser game prototype with a warm, pottery-kiln
 visual theme. Its responsive Canvas scene features a tiled kiln chamber,
 decorative pottery, glowing lights, micrometer nodes, a narrow bridge, start
 and destination platforms, and a target marker. Ambient sparks and kiln lights
-animate around a glossy ceramic marble. Roll with the arrow keys or A/D, and
-use Space to jump when enabled. Adjust the mechanical micrometer with Q/E,
-minus/plus controls, or by dragging its dial. The bridge shifts with the
-calibration and only supports crossing when aligned with the destination;
-on-screen touch controls are available on mobile devices. The level, score,
-time, and calibration HUD displays the current game state.
+animate around a glossy ceramic marble. Level 1 teaches bridge calibration:
+adjust the micrometer to 7.5 mm with Q/E, the PLUS/MINUS buttons, or by
+dragging the dial, then roll across with the arrow keys or A/D. On mobile,
+on-screen touch controls support calibration and movement. A progress HUD
+tracks alignment and crossing, and a completion screen offers a replay.
 
 ## Technologies
 
