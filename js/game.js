@@ -3,15 +3,18 @@
 
   const WORLD_WIDTH = 900;
   const WORLD_HEIGHT = 600;
+  const START_PLATFORM = { x: 78, y: 450, width: 236, height: 24 };
   const canvas = document.getElementById("gameCanvas");
   const startButton = document.getElementById("startGameButton");
   const levelDisplay = document.getElementById("currentLevel");
   const scoreDisplay = document.getElementById("score");
   const timerDisplay = document.getElementById("timer");
   const messageDisplay = document.getElementById("gameMessage");
+  const leftControl = document.getElementById("moveLeftButton");
+  const rightControl = document.getElementById("moveRightButton");
 
   if (!canvas || !startButton || !levelDisplay || !scoreDisplay ||
-      !timerDisplay || !messageDisplay) {
+      !timerDisplay || !messageDisplay || !leftControl || !rightControl) {
     throw new Error("Ceramic Micrometer could not initialize: a required game element is missing.");
   }
 
@@ -28,6 +31,294 @@
     offsetX: 0,
     offsetY: 0
   };
+
+  class Player {
+    constructor(platform) {
+      this.radius = 19;
+      this.x = platform.x + platform.width * 0.62;
+      this.y = platform.y - this.radius;
+      this.horizontalVelocity = 0;
+      this.verticalVelocity = 0;
+      this.gravity = 900;
+      this.rollingAngle = 0;
+      this.grounded = true;
+      this.platform = platform;
+      this.inputDirection = 0;
+      this.acceleration = 900;
+      this.friction = 1250;
+      this.maxSpeed = 210;
+      this.jumpSpeed = 350;
+      this.jumpEnabled = false;
+    }
+
+    setMovement(left, right) {
+      this.inputDirection = Number(right) - Number(left);
+    }
+
+    jump() {
+      if (!this.jumpEnabled || !this.grounded) return;
+
+      this.verticalVelocity = -this.jumpSpeed;
+      this.grounded = false;
+    }
+
+    update(deltaSeconds) {
+      if (deltaSeconds <= 0) return;
+
+      if (this.inputDirection !== 0) {
+        this.horizontalVelocity += this.inputDirection * this.acceleration * deltaSeconds;
+        this.horizontalVelocity = Math.max(
+          -this.maxSpeed,
+          Math.min(this.maxSpeed, this.horizontalVelocity)
+        );
+      } else {
+        const frictionStep = this.friction * deltaSeconds;
+        this.horizontalVelocity = Math.sign(this.horizontalVelocity) *
+          Math.max(0, Math.abs(this.horizontalVelocity) - frictionStep);
+      }
+
+      const previousBottom = this.y + this.radius;
+      this.verticalVelocity += this.gravity * deltaSeconds;
+      this.x += this.horizontalVelocity * deltaSeconds;
+      const minimumX = this.platform.x + this.radius;
+      const maximumX = this.platform.x + this.platform.width - this.radius;
+      if (this.x < minimumX || this.x > maximumX) {
+        this.x = Math.max(minimumX, Math.min(maximumX, this.x));
+        this.horizontalVelocity = 0;
+      }
+      this.y += this.verticalVelocity * deltaSeconds;
+
+      const platformRight = this.platform.x + this.platform.width;
+      const overlapsPlatform = this.x + this.radius > this.platform.x &&
+        this.x - this.radius < platformRight;
+      const landedOnPlatform = this.verticalVelocity >= 0 &&
+        previousBottom <= this.platform.y &&
+        this.y + this.radius >= this.platform.y &&
+        overlapsPlatform;
+
+      if (landedOnPlatform) {
+        this.y = this.platform.y - this.radius;
+        this.verticalVelocity = 0;
+        this.grounded = true;
+      } else {
+        this.grounded = false;
+      }
+
+      if (this.y + this.radius >= WORLD_HEIGHT) {
+        this.y = WORLD_HEIGHT - this.radius;
+        this.verticalVelocity = 0;
+        this.grounded = true;
+      }
+
+      const spinRate = this.horizontalVelocity === 0
+        ? 0.22
+        : this.horizontalVelocity / this.radius;
+      this.rollingAngle += spinRate * deltaSeconds;
+    }
+
+    draw(ctx) {
+      const shadowY = this.platform.y + 2;
+      const shadow = ctx.createRadialGradient(
+        this.x,
+        shadowY,
+        1,
+        this.x,
+        shadowY,
+        this.radius * 1.7
+      );
+      shadow.addColorStop(0, "rgba(14, 8, 6, 0.6)");
+      shadow.addColorStop(1, "rgba(14, 8, 6, 0)");
+      ctx.fillStyle = shadow;
+      ellipsePath(ctx, this.x, shadowY, this.radius * 1.7, this.radius * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.rollingAngle);
+
+      const glaze = ctx.createRadialGradient(
+        -this.radius * 0.4,
+        -this.radius * 0.43,
+        this.radius * 0.04,
+        this.radius * 0.08,
+        this.radius * 0.1,
+        this.radius * 1.25
+      );
+      glaze.addColorStop(0, "#fff5c9");
+      glaze.addColorStop(0.13, "#ffd878");
+      glaze.addColorStop(0.4, "#f7a43d");
+      glaze.addColorStop(0.72, "#dc6827");
+      glaze.addColorStop(0.92, "#9d3e1f");
+      glaze.addColorStop(1, "#54251a");
+      ctx.fillStyle = glaze;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius - 0.5, 0, Math.PI * 2);
+      ctx.clip();
+
+      const reflection = ctx.createRadialGradient(
+        -this.radius * 0.36,
+        -this.radius * 0.42,
+        0,
+        -this.radius * 0.28,
+        -this.radius * 0.35,
+        this.radius * 0.62
+      );
+      reflection.addColorStop(0, "rgba(255, 255, 235, 0.92)");
+      reflection.addColorStop(0.2, "rgba(255, 244, 205, 0.68)");
+      reflection.addColorStop(1, "rgba(255, 232, 183, 0)");
+      ctx.fillStyle = reflection;
+      ctx.beginPath();
+      ctx.arc(-this.radius * 0.28, -this.radius * 0.34, this.radius * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 235, 186, 0.45)";
+      ctx.lineWidth = Math.max(1, this.radius * 0.08);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-this.radius * 0.58, -this.radius * 0.12);
+      ctx.bezierCurveTo(
+        -this.radius * 0.36,
+        -this.radius * 0.54,
+        this.radius * 0.05,
+        -this.radius * 0.56,
+        this.radius * 0.36,
+        -this.radius * 0.32
+      );
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 218, 147, 0.24)";
+      ctx.lineWidth = Math.max(1, this.radius * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(-this.radius * 0.5, this.radius * 0.42);
+      ctx.quadraticCurveTo(0, this.radius * 0.68, this.radius * 0.48, this.radius * 0.17);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 255, 245, 0.95)";
+      ctx.beginPath();
+      ctx.arc(-this.radius * 0.42, -this.radius * 0.46, this.radius * 0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = "rgba(83, 35, 21, 0.72)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius - 0.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  const player = new Player(START_PLATFORM);
+  const inputs = {
+    left: new Set(),
+    right: new Set()
+  };
+  const keyboardDirections = new Map([
+    ["arrowleft", "left"],
+    ["a", "left"],
+    ["arrowright", "right"],
+    ["d", "right"]
+  ]);
+
+  function refreshMovementInput() {
+    player.setMovement(inputs.left.size > 0, inputs.right.size > 0);
+  }
+
+  function setInput(direction, source, pressed) {
+    if (pressed) {
+      inputs[direction].add(source);
+    } else {
+      inputs[direction].delete(source);
+    }
+    refreshMovementInput();
+  }
+
+  function releaseAllInputs() {
+    inputs.left.clear();
+    inputs.right.clear();
+    refreshMovementInput();
+  }
+
+  function handleKeyDown(event) {
+    if (state.phase !== "running") return;
+
+    const key = event.key.toLowerCase();
+    if (key === " " || key === "spacebar") {
+      event.preventDefault();
+      if (!event.repeat) player.jump();
+      return;
+    }
+
+    const direction = keyboardDirections.get(key);
+    if (!direction) return;
+
+    event.preventDefault();
+    if (!event.repeat) setInput(direction, `key:${key}`, true);
+  }
+
+  function handleKeyUp(event) {
+    const key = event.key.toLowerCase();
+    const direction = keyboardDirections.get(key);
+    if (!direction) return;
+
+    if (state.phase === "running") event.preventDefault();
+    setInput(direction, `key:${key}`, false);
+  }
+
+  function bindTouchControl(button, direction) {
+    button.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "touch" || state.phase !== "running") return;
+
+      event.preventDefault();
+      if (button.setPointerCapture) button.setPointerCapture(event.pointerId);
+      setInput(direction, `pointer:${event.pointerId}`, true);
+    });
+
+    const releasePointer = (event) => {
+      if (event.pointerType === "touch") return;
+      event.preventDefault();
+      setInput(direction, `pointer:${event.pointerId}`, false);
+    };
+
+    button.addEventListener("pointerup", releasePointer);
+    button.addEventListener("pointercancel", releasePointer);
+    button.addEventListener("lostpointercapture", releasePointer);
+
+    button.addEventListener("touchstart", (event) => {
+      event.preventDefault();
+      if (state.phase !== "running") return;
+
+      for (const touch of event.changedTouches) {
+        setInput(direction, `touch:${touch.identifier}`, true);
+      }
+    }, { passive: false });
+
+    const releaseTouches = (event) => {
+      event.preventDefault();
+      for (const touch of event.changedTouches) {
+        setInput(direction, `touch:${touch.identifier}`, false);
+      }
+    };
+
+    button.addEventListener("touchend", releaseTouches, { passive: false });
+    button.addEventListener("touchcancel", releaseTouches, { passive: false });
+    button.addEventListener("touchmove", (event) => event.preventDefault(), { passive: false });
+  }
+
+  bindTouchControl(leftControl, "left");
+  bindTouchControl(rightControl, "right");
+
+  window.addEventListener("keydown", handleKeyDown, { passive: false });
+  window.addEventListener("keyup", handleKeyUp, { passive: false });
+  window.addEventListener("blur", releaseAllInputs);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) releaseAllInputs();
+  });
 
   function roundedRect(ctx, x, y, width, height, radius) {
     const r = Math.min(radius, width / 2, height / 2);
@@ -284,13 +575,13 @@
     }
   }
 
-  function drawPlatform(x, y, width, label) {
+  function drawPlatform(x, y, width, label, height = 24) {
     context.save();
     context.shadowColor = "rgba(12, 7, 5, 0.7)";
     context.shadowBlur = 12;
     context.shadowOffsetY = 7;
-    roundedRect(context, x, y, width, 24, 5);
-    const clay = context.createLinearGradient(x, y, x, y + 24);
+    roundedRect(context, x, y, width, height, 5);
+    const clay = context.createLinearGradient(x, y, x, y + height);
     clay.addColorStop(0, "#df9a61");
     clay.addColorStop(0.24, "#a85c3a");
     clay.addColorStop(1, "#683622");
@@ -311,13 +602,19 @@
     for (let mark = x + 16; mark < x + width - 8; mark += 27) {
       context.beginPath();
       context.moveTo(mark, y + 25);
-      context.lineTo(mark - 5, y + 34);
+      context.lineTo(mark - 5, y + height + 10);
       context.stroke();
     }
   }
 
   function drawPlatforms() {
-    drawPlatform(78, 450, 236, "STARTING SHELF");
+    drawPlatform(
+      START_PLATFORM.x,
+      START_PLATFORM.y,
+      START_PLATFORM.width,
+      "STARTING SHELF",
+      START_PLATFORM.height
+    );
     drawPlatform(586, 386, 236, "DESTINATION");
 
     context.fillStyle = "rgba(255, 190, 118, 0.16)";
@@ -491,6 +788,7 @@
     context.fillStyle = exterior;
     context.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     drawChamber(time);
+    player.draw(context);
   }
 
   function resizeCanvas() {
@@ -519,13 +817,17 @@
   }
 
   function animate(timestamp) {
-    if (state.lastFrameTime !== null && state.phase === "running") {
-      const deltaSeconds = Math.min((timestamp - state.lastFrameTime) / 1000, 0.1);
+    const deltaSeconds = state.lastFrameTime === null
+      ? 0
+      : Math.min(Math.max((timestamp - state.lastFrameTime) / 1000, 0), 0.1);
+
+    if (state.phase === "running") {
       state.elapsedSeconds += Math.max(0, deltaSeconds);
       timerDisplay.textContent = formatTime(state.elapsedSeconds);
     }
 
     state.lastFrameTime = timestamp;
+    player.update(deltaSeconds);
     render(timestamp);
     window.requestAnimationFrame(animate);
   }
@@ -534,8 +836,11 @@
     if (state.phase !== "ready") return;
 
     state.phase = "running";
+    player.jumpEnabled = true;
     startButton.disabled = true;
     startButton.textContent = "In Progress";
+    leftControl.disabled = false;
+    rightControl.disabled = false;
     document.body.classList.add("is-playing");
     messageDisplay.textContent = "The kiln is warming. The gameplay prototype is ready for its next stage.";
   });

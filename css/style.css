@@ -121,6 +121,7 @@ h1 {
 }
 
 .game-board {
+  position: relative;
   overflow: hidden;
   border: 2px solid #c46c47;
   border-radius: 0.85rem;
@@ -129,6 +130,10 @@ h1 {
     0 0 0 4px rgb(196 108 71 / 12%),
     0 0 28px rgb(196 80 46 / 22%),
     inset 0 0 32px rgb(0 0 0 / 45%);
+}
+
+.touch-controls {
+  display: none;
 }
 
 #gameCanvas {
@@ -210,6 +215,57 @@ h1 {
   color: #fff0d6;
 }
 
+@media (max-width: 760px), (pointer: coarse) {
+  .touch-controls {
+    position: absolute;
+    z-index: 2;
+    right: 0.65rem;
+    bottom: 0.65rem;
+    left: 0.65rem;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .touch-control-button {
+    display: inline-flex;
+    min-width: 76px;
+    min-height: 64px;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid rgb(255 218 158 / 70%);
+    border-radius: 0.9rem;
+    background: linear-gradient(145deg, rgb(195 100 57 / 94%), rgb(112 52 34 / 96%));
+    box-shadow: 0 5px 16px rgb(12 7 5 / 48%), inset 0 1px rgb(255 239 204 / 24%);
+    color: #fff1d2;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .touch-control-button:active:not(:disabled) {
+    transform: translateY(2px);
+    background: linear-gradient(145deg, #edaa66, #a54f32);
+  }
+
+  .touch-control-button:focus-visible {
+    outline: 3px solid var(--gold);
+    outline-offset: 2px;
+  }
+
+  .touch-control-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.62;
+  }
+}
+
 body.is-playing .site-header {
   padding-top: 1rem;
   padding-bottom: 0.8rem;
@@ -225,7 +281,16 @@ body.is-playing .page-shell {
   margin-bottom: 0;
 }
 
+body.is-playing .game-board {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 body.is-playing #gameCanvas {
+  width: min(100%, calc(150vh - 420px));
+  height: auto;
+  max-width: 100%;
   max-height: calc(100vh - 280px);
   object-fit: contain;
 }
@@ -318,6 +383,19 @@ body.is-playing #gameCanvas {
     padding: 0.35rem 0.65rem;
     font-size: 0.85rem;
     line-height: 1.35;
+  }
+
+  body.is-playing .touch-controls {
+    right: 0.35rem;
+    bottom: 0.35rem;
+    left: 0.35rem;
+  }
+
+  body.is-playing .touch-control-button {
+    min-width: 62px;
+    min-height: 52px;
+    padding: 0.35rem 0.45rem;
+    font-size: 0.7rem;
   }
 }
 

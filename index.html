@@ -48,6 +48,28 @@
           >
             Your browser does not support HTML canvas. Please use a modern browser.
           </canvas>
+          <div class="touch-controls" aria-label="Touch movement controls">
+            <button
+              id="moveLeftButton"
+              class="touch-control-button"
+              type="button"
+              aria-label="Move marble left"
+              aria-controls="gameCanvas"
+              disabled
+            >
+              <span aria-hidden="true">&larr;</span> LEFT
+            </button>
+            <button
+              id="moveRightButton"
+              class="touch-control-button"
+              type="button"
+              aria-label="Move marble right"
+              aria-controls="gameCanvas"
+              disabled
+            >
+              RIGHT <span aria-hidden="true">&rarr;</span>
+            </button>
+          </div>
         </div>
 
         <div class="game-controls">
@@ -61,9 +83,9 @@
       <section class="instructions" aria-labelledby="instructionsTitle">
         <h2 id="instructionsTitle">Before you enter the kiln</h2>
         <p>
-          Press <strong>Start Game</strong> to begin the animated scene. This is
-          the starter shell; measuring challenges and controls will be added in a
-          later update.
+          Use <strong>Left / A</strong> and <strong>Right / D</strong> to roll
+          along the starting shelf. Press <strong>Space</strong> to jump while
+          jumping is enabled, or use the on-screen arrows on a touch device.
         </p>
       </section>
     </main>
