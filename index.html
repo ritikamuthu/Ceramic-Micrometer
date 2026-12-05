@@ -34,8 +34,15 @@
             <dd id="score">0</dd>
           </div>
           <div class="hud-item">
+            <dt>Highest</dt>
+            <dd id="highScore">0</dd>
+          </div>
+          <div id="timerHudItem" class="hud-item timer-hud-item">
             <dt>Time</dt>
-            <dd id="timer">00:00</dd>
+            <dd>
+              <span id="timer">02:00</span>
+              <small id="timerWarning" class="timer-warning" aria-live="polite" hidden></small>
+            </dd>
           </div>
           <div class="hud-item">
             <dt>Calibration</dt>
@@ -67,11 +74,13 @@
             Use <strong>PLUS / MINUS</strong>, <strong>Q / E</strong>, or drag
             the dial to reach <strong>7.5 mm</strong>. When the indicator turns
             green, roll right with <strong>RIGHT / D</strong> to cross the bridge.
+            Press <strong>P</strong> or Pause to stop the timer.
           </p>
           <p id="tutorialLevelTwo" hidden>
-            Calibrate to <strong>9.0 mm</strong> before the 01:00 timer runs out.
+            Calibrate to <strong>9.0 mm</strong> before the 01:30 timer runs out.
             Watch for amber warnings and press <strong>Space</strong> to jump over
-            moving cracks. Fog dims the target; use the HUD reading.
+            moving cracks. Fog dims the target; use the HUD reading. Press
+            <strong>P</strong> or Pause to stop the timer.
           </p>
         </aside>
 
@@ -88,6 +97,14 @@
           >
             Your browser does not support HTML canvas. Please use a modern browser.
           </canvas>
+          <button
+            id="pauseGameButton"
+            class="pause-game-button"
+            type="button"
+            aria-label="Pause game"
+            aria-pressed="false"
+            disabled
+          >Pause</button>
           <div class="calibration-controls" aria-label="Micrometer adjustment controls">
             <button
               id="calibrationMinusButton"
@@ -145,7 +162,30 @@
               <h2 id="completionTitle">LEVEL 1 COMPLETED</h2>
               <p id="completionDescription">The bridge held. You made it safely to the destination.</p>
               <p class="completion-time">Time: <span id="completionTime">00:00</span></p>
-              <p class="completion-score">Final score: <span id="completionScore">100</span></p>
+              <p class="completion-score">Total score: <span id="completionScore">0</span></p>
+              <dl class="completion-score-breakdown">
+                <div>
+                  <dt>Calibration bonus</dt>
+                  <dd>+<span id="completionCalibrationBonus">0</span></dd>
+                </div>
+                <div>
+                  <dt>Crossing bonus</dt>
+                  <dd>+<span id="completionCrossingBonus">0</span></dd>
+                </div>
+                <div>
+                  <dt>Completion bonus</dt>
+                  <dd>+<span id="completionLevelBonus">0</span></dd>
+                </div>
+                <div>
+                  <dt>Time bonus</dt>
+                  <dd>+<span id="completionTimeBonus">0</span></dd>
+                </div>
+                <div>
+                  <dt>Thermal crack penalties</dt>
+                  <dd>-<span id="completionPenalty">0</span></dd>
+                </div>
+              </dl>
+              <p class="completion-score">Highest score: <span id="completionHighScore">0</span></p>
               <div class="completion-actions">
                 <button id="continueLevelButton" type="button" hidden>Continue to Level 2</button>
                 <button id="playAgainButton" type="button" hidden>Play Again</button>
@@ -168,6 +208,7 @@
           <strong>− / +</strong>, or drag its dial until the bridge indicator
           turns green. On touch devices, use the on-screen LEFT / RIGHT and
           PLUS / MINUS buttons. Use <strong>Space</strong> to jump when available.
+          Press <strong>P</strong> or choose Pause to pause and resume the countdown.
         </p>
       </section>
     </main>

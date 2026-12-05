@@ -6,19 +6,33 @@ Ceramic Micrometer is a 2D browser game with a pottery-kiln theme. The responsiv
 Canvas scene features tiled kiln chambers, pottery, glowing lights, an
 adjustable micrometer bridge, and a glossy ceramic marble.
 
+The HUD shows the countdown in MM:SS, warns at 20 seconds, and intensifies its
+visual warning at 10 seconds.
+
 ### Level 1
 
 Calibrate the bridge to 7.5 mm with Q/E, PLUS/MINUS, or by dragging the dial.
 When the indicator turns green, roll to the destination with the arrow keys or
-A/D. On touch devices, use the on-screen movement and calibration controls.
+A/D. The 120-second countdown starts with the game. Pause or resume with the
+on-screen button or P. On touch devices, use the on-screen movement and
+calibration controls.
 
 ### Level 2
 
 Calibrate the longer bridge precisely to 9.0 mm, then reach the destination
-before the 60-second timer expires. Watch for moving thermal cracks and amber
+before the 90-second timer expires. Watch for moving thermal cracks and amber
 warnings; press Space to jump over the cracks. Drifting fog gradually obscures
 the target indicator, while the numeric calibration reading remains visible in
-the HUD. Reach the destination to earn a score based on your remaining time.
+the HUD. Pause or resume with the on-screen button or P. Reach the destination
+to earn a score based on your remaining time.
+
+## Scoring
+
+Earn 100 points for calibration and 200 for crossing safely. Level completion
+adds 50 points in Level 1 or 150 in Level 2, plus 10 points per remaining
+second. A thermal crack costs 50 points; the score never drops below zero.
+Scores carry from Level 1 into Level 2, and the highest score is saved in
+browser local storage.
 
 ## Technologies
 

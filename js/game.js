@@ -6,6 +6,8 @@
   const CALIBRATION_MIN = 0;
   const CALIBRATION_MAX = 10;
   const CALIBRATION_STEP = 0.5;
+  const HIGH_SCORE_STORAGE_KEY = "g0759CeramicMicrometerHighScore";
+  const THERMAL_CRACK_PENALTY = 50;
   const LEVEL_CONFIGS = {
     1: {
       number: 1,
@@ -16,7 +18,7 @@
       calibrationTarget: 7.5,
       calibrationTolerance: 0.25,
       bridgeOffsetPerUnit: 8,
-      timeLimit: null,
+      timeLimit: 120,
       crackPaths: []
     },
     2: {
@@ -28,7 +30,7 @@
       calibrationTarget: 9,
       calibrationTolerance: 0.1,
       bridgeOffsetPerUnit: 10,
-      timeLimit: 60,
+      timeLimit: 90,
       crackPaths: [
         { fromX: 280, toX: 840, travelSeconds: 12, phaseSeconds: 0, warningDistance: 70 },
         { fromX: 280, toX: 840, travelSeconds: 12, phaseSeconds: 12, warningDistance: 70 }
@@ -50,7 +52,10 @@
   const startButton = document.getElementById("startGameButton");
   const levelDisplay = document.getElementById("currentLevel");
   const scoreDisplay = document.getElementById("score");
+  const highScoreDisplay = document.getElementById("highScore");
   const timerDisplay = document.getElementById("timer");
+  const timerHudItem = document.getElementById("timerHudItem");
+  const timerWarningDisplay = document.getElementById("timerWarning");
   const messageDisplay = document.getElementById("gameMessage");
   const tutorialTitle = document.getElementById("tutorialTitle");
   const tutorialLevelOne = document.getElementById("tutorialLevelOne");
@@ -70,12 +75,23 @@
   const completionDescription = document.getElementById("completionDescription");
   const completionTimeDisplay = document.getElementById("completionTime");
   const completionScoreDisplay = document.getElementById("completionScore");
+  const completionHighScoreDisplay = document.getElementById("completionHighScore");
+  const completionCalibrationBonusDisplay =
+    document.getElementById("completionCalibrationBonus");
+  const completionCrossingBonusDisplay =
+    document.getElementById("completionCrossingBonus");
+  const completionLevelBonusDisplay = document.getElementById("completionLevelBonus");
+  const completionTimeBonusDisplay = document.getElementById("completionTimeBonus");
+  const completionPenaltyDisplay = document.getElementById("completionPenalty");
   const continueLevelButton = document.getElementById("continueLevelButton");
   const playAgainButton = document.getElementById("playAgainButton");
   const restartLevelButton = document.getElementById("restartLevelButton");
+  const pauseGameButton = document.getElementById("pauseGameButton");
 
   if (!canvas || !startButton || !levelDisplay || !scoreDisplay ||
-      !timerDisplay || !messageDisplay || !tutorialTitle ||
+      !highScoreDisplay ||
+      !timerDisplay || !timerHudItem || !timerWarningDisplay ||
+      !pauseGameButton || !messageDisplay || !tutorialTitle ||
       !tutorialLevelOne || !tutorialLevelTwo || !leftControl || !rightControl ||
       !calibrationValueDisplay || !calibrationTargetDisplay ||
       !calibrationIndicator || !calibrationMinusButton ||
@@ -83,6 +99,9 @@
       !levelProgressValueDisplay || !completionScreen ||
       !completionEyebrow || !completionTitle || !completionDescription ||
       !completionTimeDisplay || !completionScoreDisplay ||
+      !completionHighScoreDisplay || !completionCalibrationBonusDisplay ||
+      !completionCrossingBonusDisplay || !completionLevelBonusDisplay ||
+      !completionTimeBonusDisplay || !completionPenaltyDisplay ||
       !continueLevelButton || !playAgainButton || !restartLevelButton) {
     throw new Error("Ceramic Micrometer could not initialize: a required game element is missing.");
   }
@@ -92,12 +111,33 @@
     throw new Error("Ceramic Micrometer could not initialize a 2D canvas context.");
   }
 
+  function loadHighScore() {
+    const savedScore = window.localStorage.getItem(HIGH_SCORE_STORAGE_KEY);
+    const parsedScore = Number(savedScore);
+    return savedScore !== null && Number.isFinite(parsedScore) && parsedScore >= 0
+      ? Math.floor(parsedScore)
+      : 0;
+  }
+
+  function createLevelAwards() {
+    return {
+      calibration: null,
+      crossing: null,
+      completion: null,
+      time: null,
+      penalty: 0
+    };
+  }
+
   const state = {
     phase: "ready",
     levelNumber: activeLevel.number,
     elapsedSeconds: 0,
     timeRemaining: activeLevel.timeLimit,
+    timerWarning: null,
     score: 0,
+    highScore: loadHighScore(),
+    levelAwards: createLevelAwards(),
     lastFrameTime: null,
     scale: 1,
     offsetX: 0,
@@ -108,6 +148,39 @@
     dialLastAngle: null,
     destinationReached: false
   };
+
+  function animateScoreChange(isPenalty) {
+    scoreDisplay.classList.remove("score-pop", "score-loss");
+    void scoreDisplay.offsetWidth;
+    scoreDisplay.classList.add(isPenalty ? "score-loss" : "score-pop");
+  }
+
+  function applyScoreChange(points) {
+    const previousScore = state.score;
+    state.score = Math.max(0, state.score + points);
+    if (state.score === previousScore) return;
+
+    scoreDisplay.textContent = String(state.score);
+    if (state.score > state.highScore) {
+      state.highScore = state.score;
+      window.localStorage.setItem(HIGH_SCORE_STORAGE_KEY, String(state.highScore));
+      highScoreDisplay.textContent = String(state.highScore);
+    }
+    animateScoreChange(points < 0);
+  }
+
+  function awardLevelPoints(category, points) {
+    if (state.levelAwards[category] !== null) return false;
+
+    state.levelAwards[category] = points;
+    if (points > 0) applyScoreChange(points);
+    return true;
+  }
+
+  function penalizeScore(points) {
+    state.levelAwards.penalty += points;
+    applyScoreChange(-points);
+  }
 
   function bridgeSurfaceY(x, offset = state.bridgeOffset) {
     const clampedX = Math.max(BRIDGE_START_X, Math.min(BRIDGE_END_X, x));
@@ -443,6 +516,7 @@
 
     const calibrated = isBridgeCalibrated();
     if (calibrated !== wasCalibrated) {
+      if (calibrated) awardLevelPoints("calibration", 100);
       messageDisplay.textContent = calibrated
         ? "Bridge aligned! Roll right to cross to the destination."
         : "Bridge alignment lost. Recalibrate before crossing.";
@@ -491,12 +565,48 @@
     calibrationPlusButton.disabled = !enabled;
   }
 
+  function setPauseButtonState(enabled) {
+    const paused = state.phase === "paused";
+    pauseGameButton.disabled = !enabled;
+    pauseGameButton.textContent = paused ? "Resume" : "Pause";
+    pauseGameButton.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
+    pauseGameButton.setAttribute("aria-pressed", String(paused));
+  }
+
+  function togglePause() {
+    if (state.phase === "running") {
+      state.phase = "paused";
+      releaseAllInputs();
+      state.dialPointerId = null;
+      state.dialLastAngle = null;
+      setGameplayControlsEnabled(false);
+      setPauseButtonState(true);
+      document.body.classList.add("is-paused");
+      messageDisplay.textContent = "Game paused. Press P or choose Resume to continue.";
+    } else if (state.phase === "paused") {
+      state.phase = "running";
+      setGameplayControlsEnabled(true);
+      setPauseButtonState(true);
+      document.body.classList.remove("is-paused");
+      messageDisplay.textContent = "Game resumed.";
+    }
+  }
+
   function showLevelEndScreen(title, description, options) {
     completionEyebrow.textContent = activeLevel.theme;
     completionTitle.textContent = title;
     completionDescription.textContent = description;
     completionTimeDisplay.textContent = formatTime(state.elapsedSeconds);
     completionScoreDisplay.textContent = String(state.score);
+    completionHighScoreDisplay.textContent = String(state.highScore);
+    completionCalibrationBonusDisplay.textContent =
+      String(state.levelAwards.calibration || 0);
+    completionCrossingBonusDisplay.textContent =
+      String(state.levelAwards.crossing || 0);
+    completionLevelBonusDisplay.textContent =
+      String(state.levelAwards.completion || 0);
+    completionTimeBonusDisplay.textContent = String(state.levelAwards.time || 0);
+    completionPenaltyDisplay.textContent = String(state.levelAwards.penalty);
     continueLevelButton.hidden = !options.showContinue;
     playAgainButton.hidden = !options.showPlayAgain;
     restartLevelButton.hidden = false;
@@ -519,6 +629,13 @@
 
     state.destinationReached = true;
     state.phase = "completed";
+    awardLevelPoints("crossing", 200);
+    awardLevelPoints("completion", activeLevel.number === 1 ? 50 : 150);
+    awardLevelPoints(
+      "time",
+      Math.floor(Math.max(0, state.timeRemaining)) * 10
+    );
+    document.body.classList.remove("is-paused");
     releaseAllInputs();
     player.horizontalVelocity = 0;
     player.verticalVelocity = 0;
@@ -526,13 +643,8 @@
     state.dialPointerId = null;
     state.dialLastAngle = null;
     setGameplayControlsEnabled(false);
-    state.score = activeLevel.number === 1
-      ? 100
-      : 1000 + Math.floor(state.timeRemaining * 10);
-    scoreDisplay.textContent = String(state.score);
-    timerDisplay.textContent = formatTime(
-      activeLevel.timeLimit === null ? state.elapsedSeconds : state.timeRemaining
-    );
+    setPauseButtonState(false);
+    updateTimerDisplay();
 
     const isBeginnerLevel = activeLevel.number === 1;
     showLevelEndScreen(
@@ -550,7 +662,7 @@
     if (state.phase !== "running") return;
 
     state.phase = "failed";
-    state.score = 0;
+    document.body.classList.remove("is-paused");
     releaseAllInputs();
     player.horizontalVelocity = 0;
     player.verticalVelocity = 0;
@@ -558,7 +670,7 @@
     state.dialPointerId = null;
     state.dialLastAngle = null;
     setGameplayControlsEnabled(false);
-    scoreDisplay.textContent = "0";
+    setPauseButtonState(false);
     showLevelEndScreen(
       `LEVEL ${activeLevel.number} FAILED`,
       description,
@@ -570,12 +682,18 @@
     );
   }
 
-  function resetLevel(levelNumber = state.levelNumber, focusStartButton = true) {
+  function resetLevel(levelNumber = state.levelNumber, options = {}) {
+    const {
+      focusStartButton = true,
+      resetScore = false,
+      preserveAwards = false
+    } = options;
     const nextLevel = LEVEL_CONFIGS[levelNumber];
     if (!nextLevel) {
       throw new RangeError(`Unknown ceramic micrometer level: ${levelNumber}`);
     }
 
+    const previousLevelNumber = state.levelNumber;
     activeLevel = nextLevel;
     START_PLATFORM = activeLevel.startPlatform;
     DESTINATION_PLATFORM = activeLevel.destinationPlatform;
@@ -589,7 +707,13 @@
     state.levelNumber = activeLevel.number;
     state.elapsedSeconds = 0;
     state.timeRemaining = activeLevel.timeLimit;
-    state.score = 0;
+    state.timerWarning = null;
+    if (resetScore) {
+      state.score = 0;
+      state.levelAwards = createLevelAwards();
+    } else if (!preserveAwards || previousLevelNumber !== activeLevel.number) {
+      state.levelAwards = createLevelAwards();
+    }
     state.lastFrameTime = null;
     state.calibration = INITIAL_CALIBRATION;
     state.bridgeOffset = (INITIAL_CALIBRATION - CALIBRATION_TARGET) *
@@ -600,11 +724,12 @@
     player.reset(START_PLATFORM, DESTINATION_PLATFORM);
     releaseAllInputs();
     levelDisplay.textContent = `LEVEL ${activeLevel.number}`;
-    scoreDisplay.textContent = "0";
-    timerDisplay.textContent = formatTime(activeLevel.timeLimit || 0);
+    scoreDisplay.textContent = String(state.score);
+    updateTimerDisplay();
     startButton.disabled = false;
     startButton.textContent = "Start Game";
     setGameplayControlsEnabled(false);
+    setPauseButtonState(false);
     completionScreen.hidden = true;
     completionScreen.classList.remove("is-failed");
     continueLevelButton.hidden = true;
@@ -624,7 +749,7 @@
       : "Level 2 · Advanced challenge";
     tutorialLevelOne.hidden = activeLevel.number !== 1;
     tutorialLevelTwo.hidden = activeLevel.number !== 2;
-    document.body.classList.remove("is-playing");
+    document.body.classList.remove("is-playing", "is-paused");
     messageDisplay.textContent = activeLevel.number === 1
       ? "Welcome! Press Start Game to begin Level 1."
       : "Level 2 ready. Press Start Game when you are ready.";
@@ -632,13 +757,19 @@
     if (focusStartButton) startButton.focus();
   }
 
-  function startLevel(levelNumber) {
-    resetLevel(levelNumber, false);
+  function startLevel(levelNumber, options = {}) {
+    const { newGame = false, preserveAwards = false } = options;
+    resetLevel(levelNumber, {
+      focusStartButton: false,
+      resetScore: newGame,
+      preserveAwards
+    });
     state.phase = "running";
     player.jumpEnabled = true;
     startButton.disabled = true;
     startButton.textContent = "In Progress";
     setGameplayControlsEnabled(true);
+    setPauseButtonState(true);
     document.body.classList.add("is-playing");
     window.scrollTo(0, 0);
     updateCalibrationDisplay();
@@ -680,9 +811,17 @@
   }
 
   function handleKeyDown(event) {
+    const key = event.key.toLowerCase();
+    if (key === "p") {
+      if (state.phase === "running" || state.phase === "paused") {
+        event.preventDefault();
+        if (!event.repeat) togglePause();
+      }
+      return;
+    }
+
     if (state.phase !== "running") return;
 
-    const key = event.key.toLowerCase();
     if (key === " " || key === "spacebar") {
       event.preventDefault();
       if (!event.repeat) player.jump();
@@ -1573,6 +1712,44 @@
     return `${minutes}:${seconds}`;
   }
 
+  function updateTimerWarning() {
+    if (activeLevel.timeLimit === null) return;
+
+    if (state.timeRemaining <= 0 && state.timerWarning !== 0) {
+      state.timerWarning = 0;
+      timerWarningDisplay.textContent = "Time expired";
+    } else if (state.timeRemaining <= 10 && state.timerWarning !== 10) {
+      state.timerWarning = 10;
+      timerWarningDisplay.textContent = "10 seconds left!";
+    } else if (state.timeRemaining <= 20 && state.timerWarning === null) {
+      state.timerWarning = 20;
+      timerWarningDisplay.textContent = "20 seconds left";
+    }
+
+    timerWarningDisplay.hidden = state.timerWarning === null;
+  }
+
+  function updateTimerDisplay() {
+    const isCountdown = activeLevel.timeLimit !== null;
+    const seconds = isCountdown ? state.timeRemaining : state.elapsedSeconds;
+    const totalSeconds = Math.max(0, seconds || 0);
+    const formattedTime = formatTime(
+      isCountdown ? Math.ceil(totalSeconds) : totalSeconds
+    );
+    if (timerDisplay.textContent !== formattedTime) {
+      timerDisplay.textContent = formattedTime;
+    }
+
+    const isWarning = isCountdown && state.timeRemaining <= 20 &&
+      state.timeRemaining > 10;
+    const isCritical = isCountdown && state.timeRemaining <= 10;
+    timerHudItem.classList.toggle("is-warning", isWarning);
+    timerHudItem.classList.toggle("is-critical", isCritical);
+    timerDisplay.classList.toggle("is-warning", isWarning);
+    timerDisplay.classList.toggle("is-critical", isCritical);
+    timerWarningDisplay.hidden = !isCountdown || state.timerWarning === null;
+  }
+
   function animate(timestamp) {
     const deltaSeconds = state.lastFrameTime === null
       ? 0
@@ -1580,14 +1757,13 @@
 
     if (state.phase === "running") {
       state.elapsedSeconds += Math.max(0, deltaSeconds);
-      if (activeLevel.timeLimit === null) {
-        timerDisplay.textContent = formatTime(state.elapsedSeconds);
-      } else {
+      if (activeLevel.timeLimit !== null) {
         state.timeRemaining = Math.max(0, activeLevel.timeLimit - state.elapsedSeconds);
-        timerDisplay.textContent = formatTime(state.timeRemaining);
-        if (state.timeRemaining <= 0) {
-          failLevel("The kiln timer ran out. Recalibrate quickly and keep moving.");
-        }
+        updateTimerWarning();
+      }
+      updateTimerDisplay();
+      if (activeLevel.timeLimit !== null && state.timeRemaining <= 0) {
+        failLevel("The kiln timer ran out. Recalibrate quickly and keep moving.");
       }
 
       if (state.phase === "running") {
@@ -1595,6 +1771,7 @@
         player.update(deltaSeconds, isBridgeCalibrated());
         updateLevelProgress();
         if (activeLevel.crackPaths.length > 0 && touchesThermalCrack()) {
+          penalizeScore(THERMAL_CRACK_PENALTY);
           failLevel("A moving thermal crack struck the marble. Restart and jump over the glowing fissures.");
         }
         if (state.phase === "running" && player.grounded &&
@@ -1610,20 +1787,25 @@
   }
 
   startButton.addEventListener("click", () => {
-    if (state.phase === "ready") startLevel(state.levelNumber);
+    if (state.phase === "ready") startLevel(state.levelNumber, { newGame: true });
   });
 
+  pauseGameButton.addEventListener("click", togglePause);
   continueLevelButton.addEventListener("click", () => startLevel(2));
-  playAgainButton.addEventListener("click", () => startLevel(2));
+  playAgainButton.addEventListener("click", () => startLevel(2, { newGame: true }));
   restartLevelButton.addEventListener("click", () => {
     if (state.levelNumber === 2 && state.phase === "failed") {
-      startLevel(2);
+      startLevel(2, { preserveAwards: true });
     } else {
-      resetLevel(1);
+      resetLevel(1, { resetScore: true });
     }
   });
 
   levelDisplay.textContent = `LEVEL ${activeLevel.number}`;
+  updateTimerDisplay();
+  setPauseButtonState(false);
+  scoreDisplay.textContent = String(state.score);
+  highScoreDisplay.textContent = String(state.highScore);
   updateCalibrationDisplay();
   if ("ResizeObserver" in window) {
     const canvasResizeObserver = new ResizeObserver(resizeCanvas);

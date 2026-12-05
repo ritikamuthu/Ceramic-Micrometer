@@ -89,7 +89,7 @@ h1 {
 
 .game-hud {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.75rem;
   margin: 0 0 1rem;
 }
@@ -100,6 +100,48 @@ h1 {
   border: 1px solid rgb(240 205 135 / 14%);
   border-radius: 0.7rem;
   background: linear-gradient(135deg, #3d3027, #302722);
+}
+
+.timer-hud-item.is-warning {
+  border-color: rgb(255 191 91 / 72%);
+  background: linear-gradient(135deg, #51402a, #3a3024);
+}
+
+.timer-hud-item.is-critical {
+  border-color: rgb(255 106 88 / 88%);
+  background: linear-gradient(135deg, #5b302a, #3b2523);
+  animation: timer-critical-pulse 700ms ease-in-out infinite alternate;
+}
+
+.timer-warning {
+  display: block;
+  margin-top: 0.15rem;
+  color: #ffd17d;
+  font-size: 0.62em;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.timer-warning[hidden] {
+  display: none;
+}
+
+.timer-hud-item.is-critical .timer-warning {
+  color: #ff9a79;
+}
+
+@keyframes timer-critical-pulse {
+  to {
+    box-shadow: 0 0 14px rgb(255 91 70 / 28%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-hud-item.is-critical,
+  #score.score-pop,
+  #score.score-loss {
+    animation: none;
+  }
 }
 
 .hud-item dt {
@@ -194,6 +236,51 @@ h1 {
     0 0 0 4px rgb(196 108 71 / 12%),
     0 0 28px rgb(196 80 46 / 22%),
     inset 0 0 32px rgb(0 0 0 / 45%);
+}
+
+.pause-game-button {
+  position: absolute;
+  z-index: 4;
+  top: 0.55rem;
+  left: 0.55rem;
+  min-width: 4.5rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid rgb(255 218 158 / 76%);
+  border-radius: 0.65rem;
+  background: linear-gradient(145deg, rgb(91 55 38 / 96%), rgb(43 32 28 / 97%));
+  box-shadow: 0 4px 12px rgb(12 7 5 / 48%);
+  color: #fff1d2;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pause-game-button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.pause-game-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+body.is-paused .game-board::after {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(25 16 12 / 48%);
+  color: #fff0c1;
+  content: "PAUSED";
+  font-size: clamp(1.7rem, 6vw, 3.2rem);
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  pointer-events: none;
+  text-shadow: 0 0 22px rgb(255 193 111 / 55%);
 }
 
 .touch-controls {
@@ -318,6 +405,63 @@ h1 {
   color: var(--gold);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
+}
+
+.completion-score-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin: 0.9rem 0 0;
+  padding: 0.75rem;
+  border: 1px solid rgb(240 205 135 / 18%);
+  border-radius: 0.65rem;
+  background: rgb(25 20 17 / 42%);
+  text-align: left;
+}
+
+.completion-score-breakdown > div {
+  min-width: 0;
+}
+
+.completion-score-breakdown dt {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.completion-score-breakdown dd {
+  margin: 0.1rem 0 0;
+  color: #a7efae;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.completion-card .completion-score-breakdown + .completion-score {
+  margin-top: 0.7rem;
+}
+
+#score.score-pop {
+  animation: score-pop 460ms ease-out;
+}
+
+#score.score-loss {
+  animation: score-loss 460ms ease-out;
+}
+
+@keyframes score-pop {
+  45% {
+    color: #a7efae;
+    transform: scale(1.16);
+    text-shadow: 0 0 12px rgb(116 220 145 / 65%);
+  }
+}
+
+@keyframes score-loss {
+  45% {
+    color: #ff9a79;
+    transform: scale(1.12);
+    text-shadow: 0 0 12px rgb(241 106 93 / 65%);
+  }
 }
 
 .completion-actions {
