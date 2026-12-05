@@ -267,6 +267,60 @@ body.is-playing #gameCanvas {
   }
 }
 
+@media (max-height: 500px) and (orientation: landscape) {
+  body.is-playing .site-header {
+    display: none;
+  }
+
+  body.is-playing .page-shell {
+    width: min(100% - 0.5rem, 940px);
+  }
+
+  body.is-playing .game-panel {
+    padding: 0.4rem;
+  }
+
+  body.is-playing .game-hud {
+    gap: 0.4rem;
+    margin-bottom: 0.35rem;
+  }
+
+  body.is-playing .hud-item {
+    padding: 0.35rem 0.7rem;
+  }
+
+  body.is-playing .game-board {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  body.is-playing #gameCanvas {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: min(35vh, calc(100vh - 175px));
+    object-fit: contain;
+  }
+
+  body.is-playing .game-controls {
+    padding-top: 0.4rem;
+  }
+
+  body.is-playing #startGameButton {
+    min-height: 2.2rem;
+    padding-block: 0.4rem;
+  }
+
+  body.is-playing .game-message {
+    min-height: 0;
+    margin-top: 0.35rem;
+    padding: 0.35rem 0.65rem;
+    font-size: 0.85rem;
+    line-height: 1.35;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
