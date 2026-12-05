@@ -28,6 +28,12 @@ the target indicator, while the numeric calibration reading remains visible in
 the HUD. Pause or resume with the on-screen button, P, or Escape. Reach the
 destination to earn a score based on your remaining time.
 
+Short sound effects are synthesized with the Web Audio API for rolling, jumping,
+micrometer adjustments, calibration, bridge crossing, score awards, hazards,
+and level outcomes. Use the SOUND ON/OFF button above the game scene to mute or
+restore audio. Audio starts only after a player interaction, as required by
+browser autoplay policies.
+
 ## Scoring
 
 Earn 100 points for calibration and 200 for crossing safely. Level completion

@@ -55,6 +55,7 @@
   const scoreDisplay = document.getElementById("score");
   const scoreNotificationDisplay = document.getElementById("scoreNotification");
   const highScoreDisplay = document.getElementById("highScore");
+  const soundToggleButton = document.getElementById("soundToggleButton");
   const timerDisplay = document.getElementById("timer");
   const timerHudItem = document.getElementById("timerHudItem");
   const timerWarningDisplay = document.getElementById("timerWarning");
@@ -103,6 +104,7 @@
   const mobileRestartGameButton = document.getElementById("mobileRestartGameButton");
 
   if (!canvas || !gameBoard || !startButton || !levelDisplay || !scoreDisplay ||
+      !soundToggleButton ||
       !scoreNotificationDisplay ||
       !highScoreDisplay ||
       !timerDisplay || !timerHudItem || !timerWarningDisplay ||
@@ -130,6 +132,316 @@
   if (!context) {
     throw new Error("Ceramic Micrometer could not initialize a 2D canvas context.");
   }
+
+  class SoundEffects {
+    constructor(button) {
+      this.button = button;
+      this.enabled = true;
+      this.context = null;
+      this.masterGain = null;
+      this.voices = new Set();
+      this.rollingBuffer = null;
+      this.rollingSource = null;
+      this.rollingGain = null;
+      this.rollingFilter = null;
+      this.rollingVolume = 0;
+      this.lastCalibrationSoundAt = Number.NEGATIVE_INFINITY;
+
+      this.updateButton();
+      this.button.addEventListener("click", () => this.toggle());
+    }
+
+    updateButton() {
+      this.button.textContent = this.enabled ? "SOUND ON" : "SOUND OFF";
+      this.button.setAttribute("aria-pressed", String(this.enabled));
+      this.button.setAttribute(
+        "aria-label",
+        this.enabled ? "Turn sound effects off" : "Turn sound effects on"
+      );
+      this.button.title = this.enabled
+        ? "Turn sound effects off"
+        : "Turn sound effects on";
+    }
+
+    createContext() {
+      if (this.context) return this.context;
+
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) {
+        this.enabled = false;
+        this.button.disabled = true;
+        this.button.textContent = "SOUND N/A";
+        this.button.setAttribute("aria-pressed", "false");
+        this.button.setAttribute("aria-label", "Sound effects are unavailable");
+        this.button.title = "This browser does not support Web Audio.";
+        console.warn("Ceramic Micrometer sound effects require Web Audio support.");
+        return null;
+      }
+
+      try {
+        this.context = new AudioContextConstructor();
+      } catch (error) {
+        this.enabled = false;
+        this.button.disabled = true;
+        this.button.textContent = "SOUND N/A";
+        this.button.setAttribute("aria-pressed", "false");
+        this.button.setAttribute("aria-label", "Sound effects are unavailable");
+        this.button.title = "Web Audio could not be initialized.";
+        console.error("Ceramic Micrometer could not initialize Web Audio.", error);
+        return null;
+      }
+
+      this.masterGain = this.context.createGain();
+      this.masterGain.gain.value = this.enabled ? 0.28 : 0;
+      this.masterGain.connect(this.context.destination);
+      return this.context;
+    }
+
+    unlock() {
+      if (!this.enabled) return;
+      const audioContext = this.createContext();
+      if (!audioContext || audioContext.state !== "suspended") return;
+
+      const resumeRequest = audioContext.resume();
+      if (resumeRequest && typeof resumeRequest.catch === "function") {
+        resumeRequest.catch((error) => {
+          this.button.title = "Interact with the game to enable sound.";
+          console.warn("Ceramic Micrometer audio could not be resumed.", error);
+        });
+      }
+    }
+
+    setMasterGain(value) {
+      if (!this.context || !this.masterGain) return;
+      const now = this.context.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(value, now);
+    }
+
+    toggle() {
+      this.enabled = !this.enabled;
+      this.updateButton();
+      if (!this.enabled) {
+        this.setMasterGain(0);
+        this.stopAll();
+        return;
+      }
+
+      this.unlock();
+      this.setMasterGain(0.28);
+    }
+
+    stopAll() {
+      this.stopRolling(true);
+      Array.from(this.voices).forEach((voice) => voice.stop());
+    }
+
+    stopRolling(immediate) {
+      if (!this.rollingSource || !this.context || !this.rollingGain) return;
+
+      const source = this.rollingSource;
+      const gain = this.rollingGain;
+      const now = this.context.currentTime;
+      this.rollingSource = null;
+      this.rollingGain = null;
+      this.rollingFilter = null;
+      this.rollingVolume = 0;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      if (immediate) {
+        gain.gain.setValueAtTime(0, now);
+        source.stop();
+      } else {
+        gain.gain.linearRampToValueAtTime(0, now + 0.04);
+        source.stop(now + 0.05);
+      }
+    }
+
+    startRolling() {
+      if (!this.context || !this.masterGain || this.rollingSource) return;
+      if (!this.rollingBuffer) {
+        const sampleCount = Math.floor(this.context.sampleRate * 0.32);
+        this.rollingBuffer = this.context.createBuffer(
+          1,
+          sampleCount,
+          this.context.sampleRate
+        );
+        const samples = this.rollingBuffer.getChannelData(0);
+        for (let index = 0; index < samples.length; index += 1) {
+          samples[index] = (Math.random() * 2 - 1) * 0.55;
+        }
+      }
+
+      const source = this.context.createBufferSource();
+      const filter = this.context.createBiquadFilter();
+      const gain = this.context.createGain();
+      source.buffer = this.rollingBuffer;
+      source.loop = true;
+      filter.type = "lowpass";
+      filter.frequency.value = 360;
+      gain.gain.value = 0;
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      source.onended = () => {
+        source.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      };
+      source.start();
+      this.rollingSource = source;
+      this.rollingFilter = filter;
+      this.rollingGain = gain;
+      this.rollingVolume = 0;
+    }
+
+    updateRolling(horizontalVelocity, grounded) {
+      const speed = Math.abs(horizontalVelocity);
+      if (!this.enabled || !this.context || this.context.state !== "running" ||
+          !grounded || speed < 28) {
+        this.stopRolling(false);
+        return;
+      }
+
+      this.startRolling();
+      if (!this.rollingGain) return;
+      const targetVolume = 0.025 + Math.min(1, speed / 210) * 0.055;
+      if (Math.abs(targetVolume - this.rollingVolume) < 0.012) return;
+      this.rollingGain.gain.setTargetAtTime(
+        targetVolume,
+        this.context.currentTime,
+        0.045
+      );
+      this.rollingVolume = targetVolume;
+    }
+
+    playTone(frequency, duration, options = {}) {
+      if (!this.enabled) return;
+      if (!this.context || this.context.state !== "running") {
+        this.unlock();
+        return;
+      }
+
+      while (this.voices.size >= 5) {
+        this.voices.values().next().value.stop();
+      }
+
+      const oscillator = this.context.createOscillator();
+      const gain = this.context.createGain();
+      const startAt = this.context.currentTime + (options.delay || 0);
+      const endFrequency = options.endFrequency;
+      oscillator.type = options.type || "sine";
+      oscillator.frequency.setValueAtTime(frequency, startAt);
+      if (endFrequency) {
+        oscillator.frequency.exponentialRampToValueAtTime(
+          endFrequency,
+          startAt + duration
+        );
+      }
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.exponentialRampToValueAtTime(options.volume || 0.07, startAt + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+      oscillator.connect(gain);
+      gain.connect(this.masterGain);
+
+      let stopped = false;
+      const voice = {
+        stop: () => {
+          if (stopped) return;
+          stopped = true;
+          oscillator.stop();
+          oscillator.disconnect();
+          gain.disconnect();
+          this.voices.delete(voice);
+        }
+      };
+      oscillator.onended = () => {
+        if (stopped) return;
+        stopped = true;
+        oscillator.disconnect();
+        gain.disconnect();
+        this.voices.delete(voice);
+      };
+      this.voices.add(voice);
+      oscillator.start(startAt);
+      oscillator.stop(startAt + duration + 0.01);
+    }
+
+    playCalibration(amount, isDialDrag) {
+      if (isDialDrag) {
+        const now = performance.now();
+        if (now - this.lastCalibrationSoundAt < 65) return;
+        this.lastCalibrationSoundAt = now;
+      }
+      this.playTone(amount > 0 ? 620 : 390, 0.045, {
+        type: "square",
+        endFrequency: amount > 0 ? 460 : 300,
+        volume: 0.035
+      });
+    }
+
+    playCalibrated() {
+      this.playTone(520, 0.18, { endFrequency: 690, volume: 0.08 });
+      this.playTone(660, 0.2, { delay: 0.08, endFrequency: 880, volume: 0.075 });
+    }
+
+    playCrossing() {
+      this.playTone(250, 0.1, { endFrequency: 340, volume: 0.07 });
+      this.playTone(390, 0.13, { delay: 0.055, volume: 0.065 });
+    }
+
+    playPoints(category) {
+      const pitch = category === "time" ? 920 : category === "completion" ? 760 : 680;
+      this.playTone(pitch, 0.11, { endFrequency: pitch * 1.16, volume: 0.055 });
+    }
+
+    playJump() {
+      this.playTone(250, 0.13, {
+        type: "triangle",
+        endFrequency: 115,
+        volume: 0.09
+      });
+    }
+
+    playCrack() {
+      this.playTone(145, 0.22, {
+        type: "sawtooth",
+        endFrequency: 52,
+        volume: 0.12
+      });
+      this.playTone(220, 0.08, {
+        type: "square",
+        delay: 0.025,
+        endFrequency: 95,
+        volume: 0.06
+      });
+    }
+
+    playLevelComplete() {
+      [523, 659, 784].forEach((pitch, index) => {
+        this.playTone(pitch, 0.19, {
+          delay: index * 0.105,
+          volume: 0.075
+        });
+      });
+    }
+
+    playGameOver() {
+      this.playTone(240, 0.18, {
+        type: "triangle",
+        endFrequency: 155,
+        volume: 0.09
+      });
+      this.playTone(150, 0.28, {
+        delay: 0.12,
+        type: "triangle",
+        endFrequency: 72,
+        volume: 0.085
+      });
+    }
+  }
+
+  const soundEffects = new SoundEffects(soundToggleButton);
 
   function loadHighScore() {
     const savedScore = window.localStorage.getItem(HIGH_SCORE_STORAGE_KEY);
@@ -167,6 +479,7 @@
     dialPointerId: null,
     dialLastAngle: null,
     destinationReached: false,
+    bridgeCrossingSoundPlayed: false,
     lastPauseToggleAt: Number.NEGATIVE_INFINITY,
     lastRestartAt: Number.NEGATIVE_INFINITY
   };
@@ -216,7 +529,10 @@
     if (state.levelAwards[category] !== null) return false;
 
     state.levelAwards[category] = points;
-    if (points > 0) applyScoreChange(points, category);
+    if (points > 0) {
+      applyScoreChange(points, category);
+      soundEffects.playPoints(category);
+    }
     return true;
   }
 
@@ -273,6 +589,7 @@
 
       this.verticalVelocity = -this.jumpSpeed;
       this.grounded = false;
+      soundEffects.playJump();
     }
 
     update(deltaSeconds, bridgeCalibrated) {
@@ -541,7 +858,7 @@
     levelProgressDisplay.setAttribute("aria-valuetext", `${displayedProgress}% complete`);
   }
 
-  function adjustCalibration(amount) {
+  function adjustCalibration(amount, isDialDrag = false) {
     if (state.phase !== "running") return;
 
     const lastSafeX = START_PLATFORM.x + START_PLATFORM.width - player.radius;
@@ -554,7 +871,9 @@
       CALIBRATION_MIN,
       Math.min(CALIBRATION_MAX, state.calibration + amount)
     );
+    if (nextValue === state.calibration) return;
     state.calibration = nextValue;
+    soundEffects.playCalibration(amount, isDialDrag);
     updateCalibrationDisplay();
     messageDisplay.textContent = `Calibration ${state.calibration.toFixed(1)} mm. Target: ${CALIBRATION_TARGET.toFixed(1)} mm.`;
   }
@@ -568,7 +887,10 @@
 
     const calibrated = isBridgeCalibrated();
     if (calibrated !== wasCalibrated) {
-      if (calibrated) awardLevelPoints("calibration", 100);
+      if (calibrated) {
+        soundEffects.playCalibrated();
+        awardLevelPoints("calibration", 100);
+      }
       messageDisplay.textContent = calibrated
         ? "BRIDGE CALIBRATED! Roll right to cross to the destination."
         : "Bridge alignment lost. Recalibrate before crossing.";
@@ -647,6 +969,7 @@
       releaseAllInputs();
       state.dialPointerId = null;
       state.dialLastAngle = null;
+      soundEffects.stopRolling(true);
       setGameplayControlsEnabled(false);
       setPauseButtonState(true);
       setRestartButtonState(true);
@@ -725,12 +1048,14 @@
     player.jumpEnabled = false;
     state.dialPointerId = null;
     state.dialLastAngle = null;
+    soundEffects.stopRolling(true);
     setGameplayControlsEnabled(false);
     setPauseButtonState(false);
     setRestartButtonState(false);
     updateTimerDisplay();
 
     const isBeginnerLevel = activeLevel.number === 1;
+    soundEffects.playLevelComplete();
     showLevelEndScreen(
       isBeginnerLevel ? "LEVEL 1 COMPLETED" : "FINAL VICTORY",
       isBeginnerLevel
@@ -756,9 +1081,11 @@
     player.jumpEnabled = false;
     state.dialPointerId = null;
     state.dialLastAngle = null;
+    soundEffects.stopRolling(true);
     setGameplayControlsEnabled(false);
     setPauseButtonState(false);
     setRestartButtonState(false);
+    soundEffects.playGameOver();
     showLevelEndScreen(
       "GAME OVER",
       description,
@@ -812,6 +1139,8 @@
     state.dialPointerId = null;
     state.dialLastAngle = null;
     state.destinationReached = false;
+    state.bridgeCrossingSoundPlayed = false;
+    soundEffects.stopAll();
     player.reset(START_PLATFORM, DESTINATION_PLATFORM);
     releaseAllInputs();
     levelDisplay.textContent = `LEVEL ${activeLevel.number}`;
@@ -1102,7 +1431,10 @@
     if (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
     if (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
     state.dialLastAngle = angle;
-    adjustCalibration(angleDelta * (CALIBRATION_MAX - CALIBRATION_MIN) / (Math.PI * 2));
+    adjustCalibration(
+      angleDelta * (CALIBRATION_MAX - CALIBRATION_MIN) / (Math.PI * 2),
+      true
+    );
   });
 
   const stopDialDrag = (event) => {
@@ -1985,9 +2317,17 @@
 
       if (state.phase === "running") {
         updateBridge(deltaSeconds);
+        const previousPlayerX = player.x;
+        const bridgeCalibrated = isBridgeCalibrated();
         player.update(deltaSeconds, isBridgeCalibrated());
+        if (!state.bridgeCrossingSoundPlayed && bridgeCalibrated &&
+            previousPlayerX < BRIDGE_START_X && player.x >= BRIDGE_START_X) {
+          state.bridgeCrossingSoundPlayed = true;
+          soundEffects.playCrossing();
+        }
         updateLevelProgress();
         if (activeLevel.crackPaths.length > 0 && touchesThermalCrack()) {
+          soundEffects.playCrack();
           penalizeScore(THERMAL_CRACK_PENALTY);
           failLevel("A moving thermal crack struck the marble. Restart and jump over the glowing fissures.");
         }
@@ -1998,13 +2338,20 @@
       }
     }
 
+    soundEffects.updateRolling(
+      state.phase === "running" ? player.horizontalVelocity : 0,
+      state.phase === "running" && player.grounded
+    );
     state.lastFrameTime = timestamp;
     render(timestamp);
     window.requestAnimationFrame(animate);
   }
 
   startButton.addEventListener("click", () => {
-    if (state.phase === "ready") startLevel(state.levelNumber, { newGame: true });
+    if (state.phase === "ready") {
+      soundEffects.unlock();
+      startLevel(state.levelNumber, { newGame: true });
+    }
   });
 
   gameBoard.addEventListener("animationend", (event) => {

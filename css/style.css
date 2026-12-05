@@ -400,6 +400,37 @@ h1 {
   opacity: 0.6;
 }
 
+.sound-toggle-button {
+  position: absolute;
+  z-index: 4;
+  top: 0.55rem;
+  left: 50%;
+  min-width: 5.4rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid rgb(255 218 158 / 76%);
+  border-radius: 0.65rem;
+  background: linear-gradient(145deg, rgb(91 55 38 / 96%), rgb(43 32 28 / 97%));
+  box-shadow: 0 4px 12px rgb(12 7 5 / 48%);
+  color: #fff1d2;
+  font-size: 0.68rem;
+  font-weight: 850;
+  cursor: pointer;
+  touch-action: manipulation;
+  transform: translateX(-50%);
+}
+
+.sound-toggle-button[aria-pressed="false"] {
+  border-color: rgb(229 135 112 / 72%);
+  background: linear-gradient(145deg, rgb(86 47 40 / 96%), rgb(48 32 29 / 97%));
+  color: #ffb59d;
+}
+
+.sound-toggle-button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
 body.is-paused .game-board::after {
   position: absolute;
   z-index: 3;
