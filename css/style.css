@@ -366,6 +366,40 @@ h1 {
   opacity: 0.6;
 }
 
+.restart-game-button {
+  position: absolute;
+  z-index: 4;
+  top: 0.55rem;
+  right: 0.55rem;
+  min-width: 4.5rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid rgb(255 218 158 / 76%);
+  border-radius: 0.65rem;
+  background: linear-gradient(145deg, rgb(91 55 38 / 96%), rgb(43 32 28 / 97%));
+  box-shadow: 0 4px 12px rgb(12 7 5 / 48%);
+  color: #fff1d2;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.restart-game-button[hidden],
+#mobileRestartGameButton[hidden] {
+  display: none;
+}
+
+.restart-game-button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.restart-game-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 body.is-paused .game-board::after {
   position: absolute;
   z-index: 3;
@@ -547,6 +581,18 @@ body.is-paused .game-board::after {
     0 1rem 3rem rgb(0 0 0 / 48%),
     0 0 34px rgb(116 220 145 / 28%),
     inset 0 1px rgb(255 255 255 / 8%);
+}
+
+.completion-screen.is-final-victory .completion-card {
+  box-shadow:
+    0 1rem 3rem rgb(0 0 0 / 48%),
+    0 0 40px rgb(255 193 111 / 34%),
+    inset 0 1px rgb(255 255 255 / 8%);
+}
+
+.completion-screen.is-final-victory .completion-card h2 {
+  color: var(--gold);
+  text-shadow: 0 0 18px rgb(255 193 111 / 42%);
 }
 
 .completion-screen.is-failed .completion-card {
@@ -786,6 +832,7 @@ body.is-paused .game-board::after {
   }
 
   .pause-game-button,
+  .restart-game-button,
   .calibration-controls {
     display: none;
   }
@@ -1025,10 +1072,10 @@ body.is-playing #gameCanvas {
   body.is-playing .mobile-control-panel {
     display: grid;
     flex: 0 0 auto;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
     grid-template-areas:
-      "left left left right right right"
-      "minus minus plus plus pause pause";
+      "left left left left right right right right"
+      "minus minus plus plus pause pause restart restart";
     gap: 0.4rem;
     padding: 0.45rem;
     border: 1px solid rgb(240 205 135 / 28%);
@@ -1056,6 +1103,10 @@ body.is-playing #gameCanvas {
 
   #mobilePauseGameButton {
     grid-area: pause;
+  }
+
+  #mobileRestartGameButton {
+    grid-area: restart;
   }
 
   body.is-playing .game-message {
@@ -1114,8 +1165,8 @@ body.is-playing #gameCanvas {
   }
 
   body.is-playing .mobile-control-panel {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    grid-template-areas: "left right minus plus pause";
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas: "left right minus plus pause restart";
     gap: 0.35rem;
     padding: 0.35rem;
   }

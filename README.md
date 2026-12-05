@@ -16,7 +16,7 @@ and success or failure screens use brief transition effects.
 Calibrate the bridge to 7.5 mm with Q/E, PLUS/MINUS, or by dragging the dial.
 When the indicator turns green, roll to the destination with the arrow keys or
 A/D. The 120-second countdown starts with the game. Pause or resume with the
-on-screen button or P. On touch devices, use the on-screen movement and
+on-screen button, P, or Escape. On touch devices, use the on-screen movement and
 calibration controls.
 
 ### Level 2
@@ -25,8 +25,8 @@ Calibrate the longer bridge precisely to 9.0 mm, then reach the destination
 before the 90-second timer expires. Watch for moving thermal cracks and amber
 warnings; press Space to jump over the cracks. Drifting fog gradually obscures
 the target indicator, while the numeric calibration reading remains visible in
-the HUD. Pause or resume with the on-screen button or P. Reach the destination
-to earn a score based on your remaining time.
+the HUD. Pause or resume with the on-screen button, P, or Escape. Reach the
+destination to earn a score based on your remaining time.
 
 ## Scoring
 
@@ -37,9 +37,21 @@ Scores carry from Level 1 into Level 2, and the highest score is saved in
 browser local storage.
 
 On phones and tablets, a dedicated touch panel provides large movement,
-calibration, and pause controls. It adapts to portrait and landscape layouts
-and respects safe-area insets; keyboard and dial controls remain available on
-desktop.
+calibration, pause, and restart controls. It adapts to portrait and landscape
+layouts and respects safe-area insets; keyboard and dial controls remain
+available on desktop.
+
+## Game states
+
+Pause with the on-screen button, P, or Escape. The timer, marble, thermal
+cracks, and drifting fog freeze; resume continues from the paused state.
+Restart resets the current level's timer, calibration, marble, and hazards
+without clearing the current run's score or saved high score. Starting a new
+game from the main menu resets the current score but preserves the high score.
+
+After Level 1, choose Next Level or Replay Level. Completing Level 2 shows the
+final victory screen with Replay Level and Main Menu options. A Game Over screen
+shows the reason and final score, with Retry Level and Main Menu actions.
 
 ## Technologies
 

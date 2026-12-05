@@ -78,13 +78,15 @@
             Use <strong>PLUS / MINUS</strong>, <strong>Q / E</strong>, or drag
             the dial to reach <strong>7.5 mm</strong>. When the indicator turns
             green, roll right with <strong>RIGHT / D</strong> to cross the bridge.
-            Press <strong>P</strong> or Pause to stop the timer.
+            Press <strong>P</strong> or <strong>Escape</strong>, or choose
+            Pause to stop the timer.
           </p>
           <p id="tutorialLevelTwo" hidden>
             Calibrate to <strong>9.0 mm</strong> before the 01:30 timer runs out.
             Watch for amber warnings and press <strong>Space</strong> to jump over
             moving cracks. Fog dims the target; use the HUD reading. Press
-            <strong>P</strong> or Pause to stop the timer.
+            <strong>P</strong> or <strong>Escape</strong>, or choose Pause to
+            stop the timer.
           </p>
         </aside>
 
@@ -109,6 +111,14 @@
             aria-pressed="false"
             disabled
           >Pause</button>
+          <button
+            id="restartGameButton"
+            class="restart-game-button"
+            type="button"
+            aria-label="Restart current level"
+            hidden
+            disabled
+          >Restart</button>
           <div class="calibration-controls" aria-label="Micrometer adjustment controls">
             <button
               id="calibrationMinusButton"
@@ -144,7 +154,10 @@
               <h2 id="completionTitle">LEVEL 1 COMPLETED</h2>
               <p id="completionDescription">The bridge held. You made it safely to the destination.</p>
               <p class="completion-time">Time: <span id="completionTime">00:00</span></p>
-              <p class="completion-score">Total score: <span id="completionScore">0</span></p>
+              <p class="completion-score">
+                <span id="completionScoreLabel">Score:</span>
+                <span id="completionScore">0</span>
+              </p>
               <p id="completionPointsEarned" class="completion-points-earned" hidden></p>
               <dl class="completion-score-breakdown">
                 <div>
@@ -170,9 +183,10 @@
               </dl>
               <p class="completion-score">Highest score: <span id="completionHighScore">0</span></p>
               <div class="completion-actions">
-                <button id="continueLevelButton" type="button" hidden>Continue to Level 2</button>
-                <button id="playAgainButton" type="button" hidden>Play Again</button>
-                <button id="restartLevelButton" type="button">Play Level 1 Again</button>
+                <button id="continueLevelButton" type="button" hidden>Next Level</button>
+                <button id="playAgainButton" type="button" hidden>Replay Level</button>
+                <button id="restartLevelButton" type="button" hidden>Retry Level</button>
+                <button id="mainMenuButton" type="button" hidden>Main Menu</button>
               </div>
             </div>
           </div>
@@ -227,6 +241,14 @@
             aria-pressed="false"
             disabled
           >PAUSE</button>
+          <button
+            id="mobileRestartGameButton"
+            class="mobile-control-button mobile-pause-button"
+            type="button"
+            aria-label="Restart current level"
+            hidden
+            disabled
+          >RESTART</button>
         </div>
 
         <p id="gameMessage" class="game-message" role="status" aria-live="polite">
@@ -242,7 +264,8 @@
           <strong>− / +</strong>, or drag its dial until the bridge indicator
           turns green. On touch devices, use the on-screen LEFT / RIGHT and
           PLUS / MINUS buttons. Use <strong>Space</strong> to jump when available.
-          Press <strong>P</strong> or choose Pause to pause and resume the countdown.
+          Press <strong>P</strong> or <strong>Escape</strong>, or choose Pause,
+          to pause and resume the countdown.
         </p>
       </section>
     </main>
