@@ -59,7 +59,9 @@ browser autoplay policies.
 Background music is generated with the Web Audio API: Level 1 uses a calm,
 slower melody and Level 2 a faster arrangement. MUSIC ON/OFF and the volume
 slider control music independently from sound effects. Music pauses with the
-game and stops when a level ends.
+game and stops when a level ends. On very narrow portrait and short landscape
+screens, the in-game volume slider is tucked away to keep the canvas controls
+clear; it remains available from Sound Settings.
 
 ## Scoring
 
@@ -95,5 +97,34 @@ screen shows the reason and final score, with Retry Level and Main Menu actions.
 
 ## Run locally
 
-Open `index.html` in a modern web browser. No build step or external
-dependencies are required. Complete Level 1 to unlock Level 2.
+This is a static site: no build step, package installation, or external
+dependencies are required. From the repository root, either open `index.html`
+in a modern browser or start a local web server:
+
+```powershell
+python -m http.server 8000
+```
+
+Then open `http://localhost:8000`. Complete Level 1 to unlock Level 2.
+
+## Repository
+
+Source code: [ritikamuthu/ceramic-micrometer](https://github.com/ritikamuthu/ceramic-micrometer)
+
+The GitHub Pages entry point is `index.html` in the repository root. Styles and
+JavaScript are loaded with relative paths, so they also work from the
+repository's GitHub Pages URL.
+
+## Deploy to GitHub Pages
+
+1. Push the project files, including the root `index.html`, to the `main`
+   branch of `ritikamuthu/ceramic-micrometer`.
+2. In GitHub, open the repository and go to **Settings → Pages**.
+3. Under **Build and deployment**, choose **Deploy from a branch** as the
+   source.
+4. Choose branch **main** and folder **/(root)**, then select **Save**.
+5. Wait for the Pages deployment to finish. The site will be available at
+   [https://ritikamuthu.github.io/ceramic-micrometer/](https://ritikamuthu.github.io/ceramic-micrometer/).
+
+No repository settings are changed by this project; configure Pages in GitHub
+when you are ready to publish.

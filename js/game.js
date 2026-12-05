@@ -198,6 +198,7 @@
     throw new Error("Ceramic Micrometer could not initialize a 2D canvas context.");
   }
   let reducedEnvironmentalEffects = false;
+  let environmentSparkCount = 14;
 
   const fogSpriteCanvas = document.createElement("canvas");
   fogSpriteCanvas.width = 256;
@@ -811,6 +812,21 @@
     settings: "Sound settings"
   };
   let activeMenuScreen = "main";
+  let animationFrameId = null;
+
+  function stopAnimationLoop() {
+    if (animationFrameId !== null) {
+      window.cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+    }
+    state.lastFrameTime = null;
+  }
+
+  function scheduleAnimationFrame() {
+    if (animationFrameId === null && !gameContent.hidden) {
+      animationFrameId = window.requestAnimationFrame(animate);
+    }
+  }
 
   function updateMenuStats() {
     menuBestScoreDisplay.textContent = String(state.highScore);
@@ -844,6 +860,7 @@
       throw new RangeError(`Unknown ceramic micrometer menu screen: ${screenName}`);
     }
 
+    stopAnimationLoop();
     activeMenuScreen = screenName;
     Object.keys(menuScreens).forEach((name) => {
       menuScreens[name].hidden = name !== screenName;
@@ -1108,6 +1125,20 @@
             destinationRight
           ) &&
           Math.abs(previousBottom - this.destinationPlatform.y) <= 2;
+        const wasOnBridgeSurface = bridgeCalibrated &&
+          wasGroundedAtStepStart &&
+          overlapsPlayerAtX(
+            previousX,
+            this.radius,
+            BRIDGE_START_X,
+            BRIDGE_END_X
+          ) &&
+          Math.abs(previousBottom - bridgeSurfaceY(previousX)) <= 2;
+        const canStepOntoDestination = wasOnBridgeSurface &&
+          this.horizontalVelocity > 0 &&
+          previousX < this.destinationPlatform.x &&
+          currentBottom >= this.destinationPlatform.y &&
+          currentBottom - this.destinationPlatform.y <= this.radius;
         if (overlapsPlayerSweep(
               previousX,
               this.x,
@@ -1115,7 +1146,7 @@
               this.destinationPlatform.x,
               destinationRight
             ) &&
-            (wasOnDestination || crossesSurface(
+            (wasOnDestination || canStepOntoDestination || crossesSurface(
               previousBottom,
               currentBottom,
               this.verticalVelocity,
@@ -2028,6 +2059,7 @@
       : `Calibrate to ${CALIBRATION_TARGET.toFixed(1)} mm, then watch for crack warnings and jump with Space or JUMP.`;
     soundEffects.unlock();
     backgroundMusic.start(activeLevel.number, true);
+    scheduleAnimationFrame();
   }
 
   function restartCurrentLevel() {
@@ -3139,11 +3171,8 @@
   function drawFloatingSparks(time) {
     const advanced = activeLevel.number === 2;
     const motionTime = advanced ? state.elapsedSeconds * 1000 : time;
-    const sparkCount = reducedEnvironmentalEffects
-      ? Math.min(16, Math.max(10, Math.floor(canvas.width / 70)))
-      : Math.min(24, Math.max(12, Math.floor(canvas.width / 40)));
     context.save();
-    for (let index = 0; index < sparkCount; index += 1) {
+    for (let index = 0; index < environmentSparkCount; index += 1) {
       const seed = index * 73.7;
       const ember = advanced && index % (reducedEnvironmentalEffects ? 8 : 6) === 0;
       const x = 145 + ((seed * 1.73) % 610) +
@@ -3221,8 +3250,12 @@
     ).matches;
     reducedEnvironmentalEffects = mobileDisplay;
     const pixelRatio = Math.min(window.devicePixelRatio || 1, mobileDisplay ? 1.5 : 2);
-    const pixelWidth = Math.max(1, Math.round(bounds.width * pixelRatio));
-    const pixelHeight = Math.max(1, Math.round(bounds.height * pixelRatio));
+    const requestedPixelWidth = Math.max(1, Math.round(bounds.width * pixelRatio));
+    const pixelWidth = Math.max(3, Math.round(requestedPixelWidth / 3) * 3);
+    const pixelHeight = pixelWidth * WORLD_HEIGHT / WORLD_WIDTH;
+    environmentSparkCount = reducedEnvironmentalEffects
+      ? Math.min(16, Math.max(10, Math.floor(pixelWidth / 70)))
+      : Math.min(24, Math.max(12, Math.floor(pixelWidth / 40)));
 
     if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
       canvas.width = pixelWidth;
@@ -3282,6 +3315,12 @@
   }
 
   function animate(timestamp) {
+    animationFrameId = null;
+    if (gameContent.hidden) {
+      state.lastFrameTime = null;
+      return;
+    }
+
     const deltaSeconds = state.lastFrameTime === null
       ? 0
       : Math.min(Math.max((timestamp - state.lastFrameTime) / 1000, 0), 0.1);
@@ -3336,7 +3375,7 @@
     );
     state.lastFrameTime = timestamp;
     render(timestamp);
-    window.requestAnimationFrame(animate);
+    scheduleAnimationFrame();
   }
 
   startButton.addEventListener("click", () => {
@@ -3416,5 +3455,4 @@
     window.addEventListener("resize", resizeCanvas);
   }
   resizeCanvas();
-  window.requestAnimationFrame(animate);
 })();
