@@ -107,26 +107,59 @@
             </div>
             <button class="menu-navigation-button menu-back-button" type="button">Back</button>
           </div>
-          <div class="menu-instructions">
-            <p>
-              Adjust the micrometer with <strong>PLUS / MINUS</strong>,
-              <strong>Q / E</strong>, or drag the dial. Each step changes the
-              reading by 0.5 mm; the bridge turns green once it is aligned and
-              safe to cross.
-            </p>
-            <p>
-              Roll with <strong>RIGHT / D</strong> and <strong>LEFT / A</strong>.
-              On touch devices, use the on-screen movement and calibration buttons.
-              Press <strong>Space</strong> or the touch <strong>JUMP</strong>
-              button to jump when available.
-            </p>
-            <p>
-              Level 1 is a calm introduction. Level 2 adds moving thermal cracks:
-              watch for the warning and jump before a fissure reaches the marble.
-              Fog dims the target indicator, but the numeric reading stays clear.
-              Pause or resume with
-              <strong>P</strong>, <strong>Escape</strong>, or the Pause button.
-            </p>
+          <div class="instruction-grid">
+            <article class="instruction-card">
+              <span class="instruction-icon" aria-hidden="true">◎</span>
+              <div>
+                <h3>Reach the safe shelf</h3>
+                <p>
+                  Match the target reading, cross the ceramic bridge, and roll
+                  onto the destination platform before time runs out.
+                </p>
+              </div>
+            </article>
+            <article class="instruction-card">
+              <span class="instruction-icon" aria-hidden="true">±</span>
+              <div>
+                <h3>Calibrate the micrometer</h3>
+                <p>
+                  Use the PLUS / MINUS keys or buttons, Q / E, or drag the dial.
+                  Green on the bridge and HUD means it is safely aligned.
+                </p>
+              </div>
+            </article>
+            <article class="instruction-card">
+              <span class="instruction-icon" aria-hidden="true">←→</span>
+              <div>
+                <h3>Keyboard controls</h3>
+                <p>
+                  Move with Arrow keys or A / D. Use + / = to increase and
+                  - / Q to decrease calibration. Press P or Escape to pause;
+                  Space jumps over Level 2 hazards.
+                </p>
+              </div>
+            </article>
+            <article class="instruction-card">
+              <span class="instruction-icon" aria-hidden="true">☝</span>
+              <div>
+                <h3>Touch controls</h3>
+                <p>
+                  Hold LEFT / RIGHT to move. Tap PLUS / MINUS to adjust, JUMP
+                  to avoid cracks, and PAUSE to stop or resume.
+                </p>
+              </div>
+            </article>
+            <article class="instruction-card">
+              <span class="instruction-icon" aria-hidden="true">⚠</span>
+              <div>
+                <h3>Thermal challenge · Level 2</h3>
+                <p>
+                  Amber warnings mean a crack is charging; move clear or jump
+                  before it glows hot. Drifting fog dims the target, but the
+                  numeric calibration stays visible in the HUD.
+                </p>
+              </div>
+            </article>
           </div>
           <div class="menu-footer-actions">
             <button class="menu-navigation-button menu-home-button" type="button">Main Menu</button>
@@ -239,21 +272,42 @@
           </div>
         </dl>
 
-        <aside class="level-tutorial" aria-labelledby="tutorialTitle">
-          <h2 id="tutorialTitle">Level 1 · Quick guide</h2>
-          <p id="tutorialLevelOne">
-            Adjust in <strong>0.5 mm steps</strong> with PLUS / MINUS or Q / E,
-            or drag the dial to reach <strong>7.5 mm</strong>. Green confirms the
-            bridge is safe. Roll with <strong>RIGHT / D</strong>; use LEFT / A
-            to stop or return.
-          </p>
-          <p id="tutorialLevelTwo" hidden>
-            Calibrate to <strong>9.0 mm</strong> before the 01:30 timer runs out.
-            Amber warnings show approaching cracks. Jump with <strong>Space</strong>
-            or the touch <strong>JUMP</strong> button before a crack reaches you.
-            Fog dims the target; use the clear HUD reading.
-          </p>
-        </aside>
+        <div class="tutorial-area">
+          <aside
+            id="levelTutorial"
+            class="level-tutorial"
+            aria-labelledby="tutorialTitle"
+            aria-live="polite"
+          >
+            <div class="tutorial-heading">
+              <span class="tutorial-icon" aria-hidden="true">✦</span>
+              <h2 id="tutorialTitle">Level 1 · Quick guide</h2>
+              <button
+                id="tutorialDismissButton"
+                class="tutorial-dismiss-button"
+                type="button"
+                aria-controls="levelTutorial"
+                aria-expanded="true"
+              >Dismiss</button>
+            </div>
+            <p id="tutorialLevelOne">
+              Adjust to 7.5 mm with PLUS / MINUS, Q / E, or the dial. Keep the
+              marble on the starting shelf while you calibrate.
+            </p>
+            <p id="tutorialLevelTwo" hidden>
+              Watch for amber crack warnings. Move clear or jump before they
+              glow hot; fog dims the target, but not the HUD reading.
+            </p>
+          </aside>
+          <button
+            id="tutorialReplayButton"
+            class="tutorial-replay-button"
+            type="button"
+            aria-controls="levelTutorial"
+            aria-expanded="false"
+            hidden
+          >Replay tutorial</button>
+        </div>
 
         <div class="game-controls">
           <button id="startGameButton" type="button">Start Game</button>

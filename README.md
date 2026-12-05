@@ -37,6 +37,19 @@ covering the marble, bridge, or target. Pause or resume with the on-screen
 button, P, or Escape. Reach the destination to earn a score based on your
 remaining time.
 
+## Controls and tutorial
+
+The How to Play screen explains the objective, keyboard and touch controls,
+bridge alignment, and Level 2 hazards. Move with the Arrow keys or A/D; adjust
+with PLUS/MINUS or +/-, or use Q/E and the dial. Press P or Escape to pause.
+On touch screens, hold LEFT/RIGHT and tap PLUS/MINUS or PAUSE.
+
+The in-game guide updates as Level 1 progresses from calibration to crossing.
+Dismiss it at any time and choose Replay tutorial to show the current hint
+again. In Level 2, amber warnings signal a charging crack; move clear or jump
+before it activates. Fog dims the target indicator, but the HUD reading remains
+visible.
+
 Short sound effects are synthesized with the Web Audio API for rolling, jumping,
 micrometer adjustments, calibration, bridge crossing, score awards, hazards,
 and level outcomes. Use the SOUND ON/OFF button above the game scene to mute or

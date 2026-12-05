@@ -107,9 +107,13 @@
   const timerHudItem = document.getElementById("timerHudItem");
   const timerWarningDisplay = document.getElementById("timerWarning");
   const messageDisplay = document.getElementById("gameMessage");
+  const levelTutorial = document.getElementById("levelTutorial");
   const tutorialTitle = document.getElementById("tutorialTitle");
   const tutorialLevelOne = document.getElementById("tutorialLevelOne");
   const tutorialLevelTwo = document.getElementById("tutorialLevelTwo");
+  const tutorialDismissButton =
+    document.getElementById("tutorialDismissButton");
+  const tutorialReplayButton = document.getElementById("tutorialReplayButton");
   const hazardWarningDisplay = document.getElementById("hazardWarning");
   const leftControl = document.getElementById("moveLeftButton");
   const rightControl = document.getElementById("moveRightButton");
@@ -167,8 +171,9 @@
       !highScoreDisplay ||
       !timerDisplay || !timerHudItem || !timerWarningDisplay ||
       !pauseGameButton || !pauseMainMenuButton ||
-      !messageDisplay || !tutorialTitle ||
-      !tutorialLevelOne || !tutorialLevelTwo || !hazardWarningDisplay ||
+      !messageDisplay || !levelTutorial || !tutorialTitle ||
+      !tutorialLevelOne || !tutorialLevelTwo || !tutorialDismissButton ||
+      !tutorialReplayButton || !hazardWarningDisplay ||
       !leftControl || !rightControl || !mobileJumpButton ||
       !mobileCalibrationMinusButton || !mobileCalibrationPlusButton ||
       !mobilePauseGameButton ||
@@ -764,6 +769,8 @@
     score: 0,
     highScore: loadHighScore(),
     levelAwards: createLevelAwards(),
+    tutorialStep: -1,
+    tutorialVisible: true,
     lastFrameTime: null,
     scale: 1,
     offsetX: 0,
@@ -1678,6 +1685,55 @@
     hazardWarningDisplay.hidden = false;
   }
 
+  function updateTutorialVisibility() {
+    levelTutorial.hidden = !state.tutorialVisible;
+    tutorialReplayButton.hidden = state.tutorialVisible;
+    tutorialDismissButton.setAttribute(
+      "aria-expanded",
+      String(state.tutorialVisible)
+    );
+    tutorialReplayButton.setAttribute(
+      "aria-expanded",
+      String(state.tutorialVisible)
+    );
+  }
+
+  function updateLevelTutorial(force = false) {
+    const isBeginnerLevel = activeLevel.number === 1;
+    let step = 0;
+    if (isBeginnerLevel && isBridgeCalibrated()) {
+      step = player.x < BRIDGE_START_X ? 1 : 2;
+    }
+    if (!force && step === state.tutorialStep) return;
+
+    state.tutorialStep = step;
+    tutorialLevelOne.hidden = !isBeginnerLevel;
+    tutorialLevelTwo.hidden = isBeginnerLevel;
+    if (isBeginnerLevel) {
+      const messages = [
+        `Adjust to ${CALIBRATION_TARGET.toFixed(1)} mm with PLUS / MINUS, Q / E, or the dial. Stay on the starting shelf while you calibrate.`,
+        "Green means aligned and safe. Hold RIGHT / D, or touch RIGHT, to cross.",
+        "Keep rolling across the bridge and onto the destination shelf to finish."
+      ];
+      tutorialLevelOne.textContent = messages[step];
+    } else {
+      tutorialLevelTwo.textContent =
+        `Calibrate to ${CALIBRATION_TARGET.toFixed(1)} mm. Amber crack warnings give you time to move clear or jump with Space / JUMP. Fog dims the target, but the HUD reading stays clear.`;
+    }
+  }
+
+  function dismissLevelTutorial() {
+    state.tutorialVisible = false;
+    updateTutorialVisibility();
+  }
+
+  function replayLevelTutorial() {
+    state.tutorialVisible = true;
+    state.tutorialStep = -1;
+    updateLevelTutorial(true);
+    updateTutorialVisibility();
+  }
+
   function setGameplayControlsEnabled(enabled) {
     leftControl.disabled = !enabled;
     rightControl.disabled = !enabled;
@@ -1933,8 +1989,10 @@
     tutorialTitle.textContent = activeLevel.number === 1
       ? "Level 1 · Quick guide"
       : "Level 2 · Advanced challenge";
-    tutorialLevelOne.hidden = activeLevel.number !== 1;
-    tutorialLevelTwo.hidden = activeLevel.number !== 2;
+    state.tutorialStep = -1;
+    state.tutorialVisible = true;
+    updateLevelTutorial(true);
+    updateTutorialVisibility();
     document.body.classList.remove("is-playing", "is-paused");
     gameBoard.classList.remove("is-level-entering");
     messageDisplay.textContent = activeLevel.number === 1
@@ -3257,6 +3315,7 @@
           }
         }
         updateLevelProgress();
+        if (state.phase === "running") updateLevelTutorial();
         updateThermalWarning();
         if (state.phase === "running" && activeLevel.crackPaths.length > 0 &&
             touchesThermalCrack(previousPlayerX)) {
@@ -3298,6 +3357,8 @@
   menuSoundSettingsButton.addEventListener("click", () => {
     showMenuScreen("settings");
   });
+  tutorialDismissButton.addEventListener("click", dismissLevelTutorial);
+  tutorialReplayButton.addEventListener("click", replayLevelTutorial);
   selectLevelOneButton.addEventListener("click", () => {
     startLevel(1, { newGame: true });
   });
