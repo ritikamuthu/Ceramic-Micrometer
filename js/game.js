@@ -3,17 +3,47 @@
 
   const WORLD_WIDTH = 900;
   const WORLD_HEIGHT = 600;
-  const START_PLATFORM = { x: 78, y: 450, width: 236, height: 24 };
-  const DESTINATION_PLATFORM = { x: 586, y: 386, width: 236, height: 24 };
-  const BRIDGE_START_X = START_PLATFORM.x + START_PLATFORM.width;
-  const BRIDGE_END_X = DESTINATION_PLATFORM.x;
   const CALIBRATION_MIN = 0;
   const CALIBRATION_MAX = 10;
   const CALIBRATION_STEP = 0.5;
-  const INITIAL_CALIBRATION = 2;
-  const CALIBRATION_TARGET = 7.5;
-  const CALIBRATION_TOLERANCE = 0.25;
-  const BRIDGE_OFFSET_PER_UNIT = 8;
+  const LEVEL_CONFIGS = {
+    1: {
+      number: 1,
+      theme: "BEGINNER POTTERY KILN CHAMBER",
+      startPlatform: { x: 78, y: 450, width: 236, height: 24 },
+      destinationPlatform: { x: 586, y: 386, width: 236, height: 24 },
+      initialCalibration: 2,
+      calibrationTarget: 7.5,
+      calibrationTolerance: 0.25,
+      bridgeOffsetPerUnit: 8,
+      timeLimit: null,
+      crackPaths: []
+    },
+    2: {
+      number: 2,
+      theme: "ADVANCED POTTERY KILN CHAMBER",
+      startPlatform: { x: 50, y: 454, width: 205, height: 24 },
+      destinationPlatform: { x: 680, y: 384, width: 170, height: 24 },
+      initialCalibration: 3.5,
+      calibrationTarget: 9,
+      calibrationTolerance: 0.1,
+      bridgeOffsetPerUnit: 10,
+      timeLimit: 60,
+      crackPaths: [
+        { fromX: 280, toX: 840, travelSeconds: 12, phaseSeconds: 0, warningDistance: 70 },
+        { fromX: 280, toX: 840, travelSeconds: 12, phaseSeconds: 12, warningDistance: 70 }
+      ]
+    }
+  };
+  let activeLevel = LEVEL_CONFIGS[1];
+  let START_PLATFORM = activeLevel.startPlatform;
+  let DESTINATION_PLATFORM = activeLevel.destinationPlatform;
+  let BRIDGE_START_X = START_PLATFORM.x + START_PLATFORM.width;
+  let BRIDGE_END_X = DESTINATION_PLATFORM.x;
+  let INITIAL_CALIBRATION = activeLevel.initialCalibration;
+  let CALIBRATION_TARGET = activeLevel.calibrationTarget;
+  let CALIBRATION_TOLERANCE = activeLevel.calibrationTolerance;
+  let BRIDGE_OFFSET_PER_UNIT = activeLevel.bridgeOffsetPerUnit;
   const DIAL_CENTER = { x: 450, y: 250 };
   const DIAL_RADIUS = 58;
   const canvas = document.getElementById("gameCanvas");
@@ -22,6 +52,9 @@
   const scoreDisplay = document.getElementById("score");
   const timerDisplay = document.getElementById("timer");
   const messageDisplay = document.getElementById("gameMessage");
+  const tutorialTitle = document.getElementById("tutorialTitle");
+  const tutorialLevelOne = document.getElementById("tutorialLevelOne");
+  const tutorialLevelTwo = document.getElementById("tutorialLevelTwo");
   const leftControl = document.getElementById("moveLeftButton");
   const rightControl = document.getElementById("moveRightButton");
   const calibrationValueDisplay = document.getElementById("calibrationValue");
@@ -32,16 +65,25 @@
   const levelProgressDisplay = document.getElementById("levelProgress");
   const levelProgressValueDisplay = document.getElementById("levelProgressValue");
   const completionScreen = document.getElementById("completionScreen");
+  const completionEyebrow = document.getElementById("completionEyebrow");
+  const completionTitle = document.getElementById("completionTitle");
+  const completionDescription = document.getElementById("completionDescription");
   const completionTimeDisplay = document.getElementById("completionTime");
+  const completionScoreDisplay = document.getElementById("completionScore");
+  const continueLevelButton = document.getElementById("continueLevelButton");
+  const playAgainButton = document.getElementById("playAgainButton");
   const restartLevelButton = document.getElementById("restartLevelButton");
 
   if (!canvas || !startButton || !levelDisplay || !scoreDisplay ||
-      !timerDisplay || !messageDisplay || !leftControl || !rightControl ||
+      !timerDisplay || !messageDisplay || !tutorialTitle ||
+      !tutorialLevelOne || !tutorialLevelTwo || !leftControl || !rightControl ||
       !calibrationValueDisplay || !calibrationTargetDisplay ||
       !calibrationIndicator || !calibrationMinusButton ||
       !calibrationPlusButton || !levelProgressDisplay ||
       !levelProgressValueDisplay || !completionScreen ||
-      !completionTimeDisplay || !restartLevelButton) {
+      !completionEyebrow || !completionTitle || !completionDescription ||
+      !completionTimeDisplay || !completionScoreDisplay ||
+      !continueLevelButton || !playAgainButton || !restartLevelButton) {
     throw new Error("Ceramic Micrometer could not initialize: a required game element is missing.");
   }
 
@@ -52,7 +94,10 @@
 
   const state = {
     phase: "ready",
+    levelNumber: activeLevel.number,
     elapsedSeconds: 0,
+    timeRemaining: activeLevel.timeLimit,
+    score: 0,
     lastFrameTime: null,
     scale: 1,
     offsetX: 0,
@@ -86,11 +131,13 @@
       this.acceleration = 900;
       this.friction = 1250;
       this.maxSpeed = 210;
-      this.jumpSpeed = 350;
+      this.jumpSpeed = 420;
       this.reset();
     }
 
-    reset() {
+    reset(platform = this.platform, destinationPlatform = this.destinationPlatform) {
+      this.platform = platform;
+      this.destinationPlatform = destinationPlatform;
       this.x = this.platform.x + this.platform.width * 0.62;
       this.y = this.platform.y - this.radius;
       this.horizontalVelocity = 0;
@@ -402,6 +449,71 @@
     }
   }
 
+  function getThermalCrackPositions() {
+    return activeLevel.crackPaths.map((path) => {
+      const cycleDuration = path.travelSeconds * 2;
+      const cycleTime = (state.elapsedSeconds + path.phaseSeconds) % cycleDuration;
+      const movingForward = cycleTime < path.travelSeconds;
+      const progress = movingForward
+        ? cycleTime / path.travelSeconds
+        : 1 - (cycleTime - path.travelSeconds) / path.travelSeconds;
+      const direction = movingForward ? 1 : -1;
+      const x = path.fromX + (path.toX - path.fromX) * progress;
+
+      return {
+        x,
+        warningX: Math.max(
+          path.fromX,
+          Math.min(path.toX, x + direction * path.warningDistance)
+        )
+      };
+    });
+  }
+
+  function touchesThermalCrack() {
+    if (!player.grounded) return false;
+
+    const playerTop = player.y - player.radius;
+    const playerBottom = player.y + player.radius;
+    return getThermalCrackPositions().some(({ x }) => {
+      const crackTop = bridgeSurfaceY(x) - 9;
+      const crackBottom = WORLD_HEIGHT - 78;
+      return Math.abs(player.x - x) <= player.radius + 5 &&
+        playerBottom >= crackTop &&
+        playerTop <= crackBottom;
+    });
+  }
+
+  function setGameplayControlsEnabled(enabled) {
+    leftControl.disabled = !enabled;
+    rightControl.disabled = !enabled;
+    calibrationMinusButton.disabled = !enabled;
+    calibrationPlusButton.disabled = !enabled;
+  }
+
+  function showLevelEndScreen(title, description, options) {
+    completionEyebrow.textContent = activeLevel.theme;
+    completionTitle.textContent = title;
+    completionDescription.textContent = description;
+    completionTimeDisplay.textContent = formatTime(state.elapsedSeconds);
+    completionScoreDisplay.textContent = String(state.score);
+    continueLevelButton.hidden = !options.showContinue;
+    playAgainButton.hidden = !options.showPlayAgain;
+    restartLevelButton.hidden = false;
+    restartLevelButton.textContent = options.restartLabel;
+    completionScreen.classList.toggle("is-failed", state.phase === "failed");
+    completionScreen.hidden = false;
+    messageDisplay.textContent = title;
+    updateLevelProgress();
+
+    const firstAction = options.showContinue
+      ? continueLevelButton
+      : options.showPlayAgain
+        ? playAgainButton
+        : restartLevelButton;
+    firstAction.focus();
+  }
+
   function completeLevel() {
     if (state.phase !== "running" || state.destinationReached) return;
 
@@ -410,24 +522,74 @@
     releaseAllInputs();
     player.horizontalVelocity = 0;
     player.verticalVelocity = 0;
+    player.jumpEnabled = false;
     state.dialPointerId = null;
     state.dialLastAngle = null;
-    leftControl.disabled = true;
-    rightControl.disabled = true;
-    calibrationMinusButton.disabled = true;
-    calibrationPlusButton.disabled = true;
-    scoreDisplay.textContent = "100";
-    timerDisplay.textContent = formatTime(state.elapsedSeconds);
-    completionTimeDisplay.textContent = formatTime(state.elapsedSeconds);
-    completionScreen.hidden = false;
-    messageDisplay.textContent = "LEVEL 1 COMPLETED! You reached the destination safely.";
-    updateLevelProgress();
-    restartLevelButton.focus();
+    setGameplayControlsEnabled(false);
+    state.score = activeLevel.number === 1
+      ? 100
+      : 1000 + Math.floor(state.timeRemaining * 10);
+    scoreDisplay.textContent = String(state.score);
+    timerDisplay.textContent = formatTime(
+      activeLevel.timeLimit === null ? state.elapsedSeconds : state.timeRemaining
+    );
+
+    const isBeginnerLevel = activeLevel.number === 1;
+    showLevelEndScreen(
+      `LEVEL ${activeLevel.number} COMPLETED`,
+      "The bridge held. You made it safely to the destination.",
+      {
+        showContinue: isBeginnerLevel,
+        showPlayAgain: !isBeginnerLevel,
+        restartLabel: isBeginnerLevel ? "Play Level 1 Again" : "Restart"
+      }
+    );
   }
 
-  function resetLevel() {
+  function failLevel(description) {
+    if (state.phase !== "running") return;
+
+    state.phase = "failed";
+    state.score = 0;
+    releaseAllInputs();
+    player.horizontalVelocity = 0;
+    player.verticalVelocity = 0;
+    player.jumpEnabled = false;
+    state.dialPointerId = null;
+    state.dialLastAngle = null;
+    setGameplayControlsEnabled(false);
+    scoreDisplay.textContent = "0";
+    showLevelEndScreen(
+      `LEVEL ${activeLevel.number} FAILED`,
+      description,
+      {
+        showContinue: false,
+        showPlayAgain: false,
+        restartLabel: `Restart Level ${activeLevel.number}`
+      }
+    );
+  }
+
+  function resetLevel(levelNumber = state.levelNumber, focusStartButton = true) {
+    const nextLevel = LEVEL_CONFIGS[levelNumber];
+    if (!nextLevel) {
+      throw new RangeError(`Unknown ceramic micrometer level: ${levelNumber}`);
+    }
+
+    activeLevel = nextLevel;
+    START_PLATFORM = activeLevel.startPlatform;
+    DESTINATION_PLATFORM = activeLevel.destinationPlatform;
+    BRIDGE_START_X = START_PLATFORM.x + START_PLATFORM.width;
+    BRIDGE_END_X = DESTINATION_PLATFORM.x;
+    INITIAL_CALIBRATION = activeLevel.initialCalibration;
+    CALIBRATION_TARGET = activeLevel.calibrationTarget;
+    CALIBRATION_TOLERANCE = activeLevel.calibrationTolerance;
+    BRIDGE_OFFSET_PER_UNIT = activeLevel.bridgeOffsetPerUnit;
     state.phase = "ready";
+    state.levelNumber = activeLevel.number;
     state.elapsedSeconds = 0;
+    state.timeRemaining = activeLevel.timeLimit;
+    state.score = 0;
     state.lastFrameTime = null;
     state.calibration = INITIAL_CALIBRATION;
     state.bridgeOffset = (INITIAL_CALIBRATION - CALIBRATION_TARGET) *
@@ -435,22 +597,54 @@
     state.dialPointerId = null;
     state.dialLastAngle = null;
     state.destinationReached = false;
-    player.reset();
+    player.reset(START_PLATFORM, DESTINATION_PLATFORM);
     releaseAllInputs();
-    levelDisplay.textContent = "LEVEL 1";
+    levelDisplay.textContent = `LEVEL ${activeLevel.number}`;
     scoreDisplay.textContent = "0";
-    timerDisplay.textContent = "00:00";
+    timerDisplay.textContent = formatTime(activeLevel.timeLimit || 0);
     startButton.disabled = false;
     startButton.textContent = "Start Game";
-    leftControl.disabled = true;
-    rightControl.disabled = true;
-    calibrationMinusButton.disabled = true;
-    calibrationPlusButton.disabled = true;
+    setGameplayControlsEnabled(false);
     completionScreen.hidden = true;
+    completionScreen.classList.remove("is-failed");
+    continueLevelButton.hidden = true;
+    playAgainButton.hidden = true;
+    restartLevelButton.hidden = false;
+    restartLevelButton.textContent = activeLevel.number === 1
+      ? "Play Level 1 Again"
+      : "Restart Level 2";
+    completionTimeDisplay.textContent = "00:00";
+    completionScoreDisplay.textContent = "0";
+    levelProgressDisplay.setAttribute(
+      "aria-label",
+      `Level ${activeLevel.number} progress`
+    );
+    tutorialTitle.textContent = activeLevel.number === 1
+      ? "Level 1 · Quick guide"
+      : "Level 2 · Advanced challenge";
+    tutorialLevelOne.hidden = activeLevel.number !== 1;
+    tutorialLevelTwo.hidden = activeLevel.number !== 2;
     document.body.classList.remove("is-playing");
-    messageDisplay.textContent = "Welcome! Press Start Game to begin Level 1.";
+    messageDisplay.textContent = activeLevel.number === 1
+      ? "Welcome! Press Start Game to begin Level 1."
+      : "Level 2 ready. Press Start Game when you are ready.";
     updateCalibrationDisplay();
-    startButton.focus();
+    if (focusStartButton) startButton.focus();
+  }
+
+  function startLevel(levelNumber) {
+    resetLevel(levelNumber, false);
+    state.phase = "running";
+    player.jumpEnabled = true;
+    startButton.disabled = true;
+    startButton.textContent = "In Progress";
+    setGameplayControlsEnabled(true);
+    document.body.classList.add("is-playing");
+    window.scrollTo(0, 0);
+    updateCalibrationDisplay();
+    messageDisplay.textContent = activeLevel.number === 1
+      ? `Set the micrometer to ${CALIBRATION_TARGET.toFixed(1)} mm with PLUS / MINUS, then roll right.`
+      : `Calibrate to ${CALIBRATION_TARGET.toFixed(1)} mm, avoid the moving cracks, and reach the goal before time runs out.`;
   }
 
   function canvasPoint(event) {
@@ -635,10 +829,11 @@
   }
 
   function drawChamber(time) {
+    const advanced = activeLevel.number === 2;
     const wall = context.createLinearGradient(0, 25, 0, 510);
-    wall.addColorStop(0, "#43291f");
-    wall.addColorStop(0.55, "#38221b");
-    wall.addColorStop(1, "#261a16");
+    wall.addColorStop(0, advanced ? "#352634" : "#43291f");
+    wall.addColorStop(0.55, advanced ? "#302128" : "#38221b");
+    wall.addColorStop(1, advanced ? "#21191f" : "#261a16");
 
     roundedRect(context, 22, 20, 856, 555, 34);
     context.fillStyle = "#170f0d";
@@ -652,7 +847,10 @@
     context.clip();
 
     const archShade = context.createRadialGradient(450, 138, 30, 450, 240, 520);
-    archShade.addColorStop(0, "rgba(228, 143, 82, 0.13)");
+    archShade.addColorStop(
+      0,
+      advanced ? "rgba(227, 95, 78, 0.15)" : "rgba(228, 143, 82, 0.13)"
+    );
     archShade.addColorStop(1, "rgba(14, 9, 8, 0.3)");
     context.fillStyle = archShade;
     context.fillRect(30, 27, 840, 475);
@@ -666,6 +864,10 @@
     drawMicrometerBridge(time);
     drawMicrometerAssembly();
     drawTargetIndicator(isBridgeCalibrated());
+    if (advanced) {
+      drawThermalCracks();
+      drawDriftingFog(time);
+    }
     drawFloatingSparks();
 
     const vignette = context.createRadialGradient(450, 300, 180, 450, 300, 525);
@@ -836,14 +1038,17 @@
   }
 
   function drawTiledFloor() {
+    const advanced = activeLevel.number === 2;
     const floor = context.createLinearGradient(0, 485, 0, 570);
-    floor.addColorStop(0, "#6a3926");
-    floor.addColorStop(0.16, "#4e2c20");
-    floor.addColorStop(1, "#2a1b16");
+    floor.addColorStop(0, advanced ? "#57302f" : "#6a3926");
+    floor.addColorStop(0.16, advanced ? "#40262b" : "#4e2c20");
+    floor.addColorStop(1, advanced ? "#251b20" : "#2a1b16");
     context.fillStyle = floor;
     context.fillRect(31, 485, 838, 83);
 
-    context.strokeStyle = "rgba(239, 177, 117, 0.25)";
+    context.strokeStyle = advanced
+      ? "rgba(242, 132, 105, 0.28)"
+      : "rgba(239, 177, 117, 0.25)";
     context.lineWidth = 2;
     context.beginPath();
     context.moveTo(31, 488);
@@ -852,7 +1057,9 @@
 
     for (let row = 0; row < 3; row += 1) {
       const y = 510 + row * 25;
-      context.strokeStyle = `rgba(228, 161, 104, ${0.2 - row * 0.035})`;
+      context.strokeStyle = advanced
+        ? `rgba(217, 134, 122, ${0.19 - row * 0.03})`
+        : `rgba(228, 161, 104, ${0.2 - row * 0.035})`;
       context.lineWidth = 1;
       context.beginPath();
       context.moveTo(31, y);
@@ -920,8 +1127,24 @@
 
     context.fillStyle = "rgba(255, 190, 118, 0.16)";
     context.beginPath();
-    ellipsePath(context, 195, 484, 140, 10, 0, Math.PI * 2);
-    ellipsePath(context, 704, 420, 140, 10, 0, Math.PI * 2);
+    ellipsePath(
+      context,
+      START_PLATFORM.x + START_PLATFORM.width / 2,
+      START_PLATFORM.y + START_PLATFORM.height + 10,
+      START_PLATFORM.width * 0.62,
+      10,
+      0,
+      Math.PI * 2
+    );
+    ellipsePath(
+      context,
+      DESTINATION_PLATFORM.x + DESTINATION_PLATFORM.width / 2,
+      DESTINATION_PLATFORM.y + DESTINATION_PLATFORM.height + 10,
+      DESTINATION_PLATFORM.width * 0.62,
+      10,
+      0,
+      Math.PI * 2
+    );
     context.fill();
   }
 
@@ -1148,7 +1371,7 @@
   }
 
   function drawTargetIndicator(calibrated) {
-    const x = 781;
+    const x = DESTINATION_PLATFORM.x + DESTINATION_PLATFORM.width * 0.83;
     const y = DESTINATION_PLATFORM.y;
     const signalColor = calibrated ? "#78e39a" : "#f16a5d";
     const signalLabel = calibrated ? "BRIDGE SAFE" : "ALIGN BRIDGE";
@@ -1191,6 +1414,93 @@
     context.fillText(signalLabel, x, y - 70);
   }
 
+  function drawThermalCracks() {
+    const positions = getThermalCrackPositions();
+    positions.forEach(({ x, warningX }, index) => {
+      const surfaceY = bridgeSurfaceY(x);
+      const floorY = 500;
+      const crackPhase = state.elapsedSeconds * 4 + index * 2.4;
+      const points = [];
+      for (let step = 0; step <= 7; step += 1) {
+        const progress = step / 7;
+        const y = surfaceY - 5 + (floorY - surfaceY + 5) * progress;
+        const jitter = Math.sin(step * 2.9 + crackPhase) * (step === 0 ? 1 : 5);
+        points.push({ x: x + jitter, y });
+      }
+
+      context.save();
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      context.beginPath();
+      points.forEach((point, pointIndex) => {
+        if (pointIndex === 0) context.moveTo(point.x, point.y);
+        else context.lineTo(point.x, point.y);
+      });
+      context.shadowColor = "#ff492b";
+      context.shadowBlur = 20;
+      context.strokeStyle = "rgba(255, 74, 39, 0.78)";
+      context.lineWidth = 8;
+      context.stroke();
+      context.shadowBlur = 0;
+      context.strokeStyle = "#ffd083";
+      context.lineWidth = 2;
+      context.stroke();
+
+      const branchY = surfaceY - 3;
+      context.beginPath();
+      context.moveTo(x, branchY);
+      context.lineTo(x - 13, branchY - 7);
+      context.lineTo(x - 21, branchY - 6);
+      context.moveTo(x, branchY + 2);
+      context.lineTo(x + 12, branchY + 8);
+      context.lineTo(x + 20, branchY + 5);
+      context.strokeStyle = "rgba(255, 117, 55, 0.9)";
+      context.lineWidth = 3;
+      context.stroke();
+      context.restore();
+
+      const warningY = bridgeSurfaceY(warningX) - 33;
+      const warningPulse = 0.72 + (Math.sin(state.elapsedSeconds * 6 + index) + 1) * 0.14;
+      context.save();
+      context.globalAlpha = warningPulse;
+      context.fillStyle = "#ffc46e";
+      context.shadowColor = "#ff7d32";
+      context.shadowBlur = 12;
+      context.beginPath();
+      context.moveTo(warningX, warningY + 13);
+      context.lineTo(warningX - 10, warningY - 6);
+      context.lineTo(warningX + 10, warningY - 6);
+      context.closePath();
+      context.fill();
+      context.shadowBlur = 0;
+      context.fillStyle = "#572a1d";
+      context.font = "800 12px 'Segoe UI', sans-serif";
+      context.textAlign = "center";
+      context.fillText("!", warningX, warningY + 7);
+      context.restore();
+    });
+  }
+
+  function drawDriftingFog(time) {
+    const opacity = Math.min(0.46, state.elapsedSeconds * 0.02);
+    if (opacity <= 0) return;
+
+    context.save();
+    for (let layer = 0; layer < 3; layer += 1) {
+      const drift = (time * (0.008 + layer * 0.002) + layer * 118) % 310;
+      const x = 600 + drift;
+      const y = 342 + Math.sin(time / 1550 + layer * 1.8) * 32;
+      const radius = 122 + layer * 12;
+      const fog = context.createRadialGradient(x, y, 4, x, y, radius);
+      fog.addColorStop(0, `rgba(202, 202, 199, ${opacity * 0.48})`);
+      fog.addColorStop(0.58, `rgba(181, 190, 191, ${opacity * 0.24})`);
+      fog.addColorStop(1, "rgba(181, 190, 191, 0)");
+      context.fillStyle = fog;
+      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+    context.restore();
+  }
+
   function drawFloatingSparks(time) {
     for (let index = 0; index < 24; index += 1) {
       const seed = index * 73.7;
@@ -1212,7 +1522,13 @@
     context.fillStyle = "rgba(255, 223, 176, 0.62)";
     context.font = "700 11px 'Segoe UI', sans-serif";
     context.letterSpacing = "2px";
-    context.fillText("G0759  /  THE FIRING CHAMBER", 57, 57);
+    context.fillText(
+      activeLevel.number === 2
+        ? "G0759  /  THE CRACKED KILN"
+        : "G0759  /  THE FIRING CHAMBER",
+      57,
+      57
+    );
     context.textAlign = "right";
     context.fillStyle = "rgba(255, 201, 135, 0.62)";
     context.fillText(state.phase === "running" ? "KILN ACTIVE" : "KILN READY", 843, 57);
@@ -1264,13 +1580,27 @@
 
     if (state.phase === "running") {
       state.elapsedSeconds += Math.max(0, deltaSeconds);
-      timerDisplay.textContent = formatTime(state.elapsedSeconds);
-      updateBridge(deltaSeconds);
-      player.update(deltaSeconds, isBridgeCalibrated());
-      updateLevelProgress();
-      if (player.grounded &&
-          player.x >= DESTINATION_PLATFORM.x + DESTINATION_PLATFORM.width * 0.58) {
-        completeLevel();
+      if (activeLevel.timeLimit === null) {
+        timerDisplay.textContent = formatTime(state.elapsedSeconds);
+      } else {
+        state.timeRemaining = Math.max(0, activeLevel.timeLimit - state.elapsedSeconds);
+        timerDisplay.textContent = formatTime(state.timeRemaining);
+        if (state.timeRemaining <= 0) {
+          failLevel("The kiln timer ran out. Recalibrate quickly and keep moving.");
+        }
+      }
+
+      if (state.phase === "running") {
+        updateBridge(deltaSeconds);
+        player.update(deltaSeconds, isBridgeCalibrated());
+        updateLevelProgress();
+        if (activeLevel.crackPaths.length > 0 && touchesThermalCrack()) {
+          failLevel("A moving thermal crack struck the marble. Restart and jump over the glowing fissures.");
+        }
+        if (state.phase === "running" && player.grounded &&
+            player.x >= DESTINATION_PLATFORM.x + DESTINATION_PLATFORM.width * 0.58) {
+          completeLevel();
+        }
       }
     }
 
@@ -1280,27 +1610,20 @@
   }
 
   startButton.addEventListener("click", () => {
-    if (state.phase !== "ready") return;
-
-    state.phase = "running";
-    player.jumpEnabled = true;
-    levelDisplay.textContent = "LEVEL 1";
-    startButton.disabled = true;
-    startButton.textContent = "In Progress";
-    leftControl.disabled = false;
-    rightControl.disabled = false;
-    calibrationMinusButton.disabled = false;
-    calibrationPlusButton.disabled = false;
-    document.body.classList.add("is-playing");
-    window.scrollTo(0, 0);
-    updateCalibrationDisplay();
-    messageDisplay.textContent =
-      `Set the micrometer to ${CALIBRATION_TARGET.toFixed(1)} mm with PLUS / MINUS, then roll right.`;
+    if (state.phase === "ready") startLevel(state.levelNumber);
   });
 
-  restartLevelButton.addEventListener("click", resetLevel);
+  continueLevelButton.addEventListener("click", () => startLevel(2));
+  playAgainButton.addEventListener("click", () => startLevel(2));
+  restartLevelButton.addEventListener("click", () => {
+    if (state.levelNumber === 2 && state.phase === "failed") {
+      startLevel(2);
+    } else {
+      resetLevel(1);
+    }
+  });
 
-  levelDisplay.textContent = "LEVEL 1";
+  levelDisplay.textContent = `LEVEL ${activeLevel.number}`;
   updateCalibrationDisplay();
   if ("ResizeObserver" in window) {
     const canvasResizeObserver = new ResizeObserver(resizeCanvas);

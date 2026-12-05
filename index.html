@@ -63,10 +63,15 @@
 
         <aside class="level-tutorial" aria-labelledby="tutorialTitle">
           <h2 id="tutorialTitle">Level 1 · Quick guide</h2>
-          <p>
+          <p id="tutorialLevelOne">
             Use <strong>PLUS / MINUS</strong>, <strong>Q / E</strong>, or drag
             the dial to reach <strong>7.5 mm</strong>. When the indicator turns
             green, roll right with <strong>RIGHT / D</strong> to cross the bridge.
+          </p>
+          <p id="tutorialLevelTwo" hidden>
+            Calibrate to <strong>9.0 mm</strong> before the 01:00 timer runs out.
+            Watch for amber warnings and press <strong>Space</strong> to jump over
+            moving cracks. Fog dims the target; use the HUD reading.
           </p>
         </aside>
 
@@ -136,11 +141,16 @@
             hidden
           >
             <div class="completion-card">
-              <p class="completion-eyebrow">BEGINNER POTTERY KILN CHAMBER</p>
+              <p id="completionEyebrow" class="completion-eyebrow">BEGINNER POTTERY KILN CHAMBER</p>
               <h2 id="completionTitle">LEVEL 1 COMPLETED</h2>
-              <p>The bridge held. You made it safely to the destination.</p>
+              <p id="completionDescription">The bridge held. You made it safely to the destination.</p>
               <p class="completion-time">Time: <span id="completionTime">00:00</span></p>
-              <button id="restartLevelButton" type="button">Play Level 1 Again</button>
+              <p class="completion-score">Final score: <span id="completionScore">100</span></p>
+              <div class="completion-actions">
+                <button id="continueLevelButton" type="button" hidden>Continue to Level 2</button>
+                <button id="playAgainButton" type="button" hidden>Play Again</button>
+                <button id="restartLevelButton" type="button">Play Level 1 Again</button>
+              </div>
             </div>
           </div>
         </div>
