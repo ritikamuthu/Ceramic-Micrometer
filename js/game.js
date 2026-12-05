@@ -33,8 +33,8 @@
       bridgeOffsetPerUnit: 10,
       timeLimit: 90,
       crackPaths: [
-        { fromX: 280, toX: 840, travelSeconds: 12, phaseSeconds: 0, warningDistance: 70 },
-        { fromX: 280, toX: 840, travelSeconds: 12, phaseSeconds: 12, warningDistance: 70 }
+        { fromX: 280, toX: 600, travelSeconds: 16, phaseSeconds: 0, warningDistance: 130 },
+        { fromX: 280, toX: 600, travelSeconds: 16, phaseSeconds: 16, warningDistance: 130 }
       ]
     }
   };
@@ -85,8 +85,10 @@
   const tutorialTitle = document.getElementById("tutorialTitle");
   const tutorialLevelOne = document.getElementById("tutorialLevelOne");
   const tutorialLevelTwo = document.getElementById("tutorialLevelTwo");
+  const hazardWarningDisplay = document.getElementById("hazardWarning");
   const leftControl = document.getElementById("moveLeftButton");
   const rightControl = document.getElementById("moveRightButton");
+  const mobileJumpButton = document.getElementById("mobileJumpButton");
   const mobileCalibrationMinusButton =
     document.getElementById("mobileCalibrationMinusButton");
   const mobileCalibrationPlusButton =
@@ -141,7 +143,8 @@
       !timerDisplay || !timerHudItem || !timerWarningDisplay ||
       !pauseGameButton || !pauseMainMenuButton ||
       !messageDisplay || !tutorialTitle ||
-      !tutorialLevelOne || !tutorialLevelTwo || !leftControl || !rightControl ||
+      !tutorialLevelOne || !tutorialLevelTwo || !hazardWarningDisplay ||
+      !leftControl || !rightControl || !mobileJumpButton ||
       !mobileCalibrationMinusButton || !mobileCalibrationPlusButton ||
       !mobilePauseGameButton ||
       !calibrationValueDisplay || !calibrationTargetDisplay ||
@@ -911,6 +914,7 @@
       this.grounded = true;
       this.inputDirection = 0;
       this.jumpEnabled = false;
+      this.fell = false;
       this.idleTime = 0;
       this.landingAnimationTime = null;
       this.landingParticles = [];
@@ -931,6 +935,7 @@
     update(deltaSeconds, bridgeCalibrated) {
       if (deltaSeconds <= 0) return;
 
+      this.fell = false;
       const wasGrounded = this.grounded;
       const landingSpeed = Math.max(0, this.verticalVelocity);
 
@@ -1015,16 +1020,12 @@
         this.grounded = false;
       }
 
-      if (this.y + this.radius >= WORLD_HEIGHT) {
-        this.y = WORLD_HEIGHT - this.radius;
-        this.verticalVelocity = 0;
-        this.grounded = true;
-      }
+      this.fell = this.y >= WORLD_HEIGHT - 60;
 
       if (!wasGrounded && this.grounded) {
         this.landingAnimationTime = 0;
         const particleCount = Math.min(
-          8 - this.landingParticles.length,
+          Math.max(0, 8 - this.landingParticles.length),
           Math.max(4, 3 + Math.floor(landingSpeed / 55))
         );
         for (let index = 0; index < particleCount; index += 1) {
@@ -1343,7 +1344,7 @@
   function updateBridge(deltaSeconds) {
     const wasCalibrated = isBridgeCalibrated();
     const targetOffset = (state.calibration - CALIBRATION_TARGET) * BRIDGE_OFFSET_PER_UNIT;
-    const blend = 1 - Math.exp(-8 * deltaSeconds);
+    const blend = 1 - Math.exp(-10 * deltaSeconds);
     state.bridgeOffset += (targetOffset - state.bridgeOffset) * blend;
     updateCalibrationDisplay();
 
@@ -1359,10 +1360,10 @@
     }
   }
 
-  function getThermalCrackPositions() {
+  function getThermalCrackPositions(elapsedSeconds = state.elapsedSeconds) {
     return activeLevel.crackPaths.map((path) => {
       const cycleDuration = path.travelSeconds * 2;
-      const cycleTime = (state.elapsedSeconds + path.phaseSeconds) % cycleDuration;
+      const cycleTime = (elapsedSeconds + path.phaseSeconds) % cycleDuration;
       const movingForward = cycleTime < path.travelSeconds;
       const progress = movingForward
         ? cycleTime / path.travelSeconds
@@ -1372,6 +1373,7 @@
 
       return {
         x,
+        velocityX: direction * (path.toX - path.fromX) / path.travelSeconds,
         warningX: Math.max(
           path.fromX,
           Math.min(path.toX, x + direction * path.warningDistance)
@@ -1380,23 +1382,78 @@
     });
   }
 
-  function touchesThermalCrack() {
-    if (!player.grounded) return false;
+  function touchesThermalCrack(previousPlayerX, deltaSeconds) {
+    const safelyOnDestination =
+      player.x - player.radius >= DESTINATION_PLATFORM.x;
+    if (!player.grounded || safelyOnDestination) return false;
 
     const playerTop = player.y - player.radius;
     const playerBottom = player.y + player.radius;
-    return getThermalCrackPositions().some(({ x }) => {
+    const currentPositions = getThermalCrackPositions();
+    const previousPositions = getThermalCrackPositions(
+      Math.max(0, state.elapsedSeconds - deltaSeconds)
+    );
+    return currentPositions.some(({ x }, index) => {
+      const previousCrackX = previousPositions[index].x;
+      const startDistance = previousPlayerX - previousCrackX;
+      const endDistance = player.x - x;
+      const crossedPath = startDistance * endDistance <= 0;
+      const remainedNearPath = Math.min(
+        Math.abs(startDistance),
+        Math.abs(endDistance)
+      ) <= player.radius + 5;
+      if (!crossedPath && !remainedNearPath) return false;
+
       const crackTop = bridgeSurfaceY(x) - 9;
       const crackBottom = WORLD_HEIGHT - 78;
-      return Math.abs(player.x - x) <= player.radius + 5 &&
-        playerBottom >= crackTop &&
+      return playerBottom >= crackTop &&
         playerTop <= crackBottom;
     });
+  }
+
+  function clearThermalWarning() {
+    hazardWarningDisplay.hidden = true;
+    hazardWarningDisplay.classList.remove("is-imminent");
+    hazardWarningDisplay.textContent = "";
+  }
+
+  function updateThermalWarning() {
+    if (state.phase !== "running" || activeLevel.number !== 2) {
+      clearThermalWarning();
+      return;
+    }
+
+    let nearestTime = Number.POSITIVE_INFINITY;
+    getThermalCrackPositions().forEach(({ x, velocityX }) => {
+      const closingSpeed = player.horizontalVelocity - velocityX;
+      const timeToMeet = (x - player.x) / closingSpeed;
+      if (closingSpeed !== 0 && timeToMeet >= 0 && timeToMeet < nearestTime) {
+        nearestTime = timeToMeet;
+      }
+    });
+
+    if (nearestTime > 2.4) {
+      clearThermalWarning();
+      return;
+    }
+
+    const isImminent = nearestTime <= 0.9;
+    const warning = isImminent
+      ? player.grounded
+        ? "THERMAL CRACK CLOSE — JUMP NOW"
+        : "CRACK AHEAD — STAY AIRBORNE"
+      : "THERMAL CRACK APPROACHING — GET READY TO JUMP";
+    if (hazardWarningDisplay.textContent !== warning) {
+      hazardWarningDisplay.textContent = warning;
+    }
+    hazardWarningDisplay.classList.toggle("is-imminent", isImminent);
+    hazardWarningDisplay.hidden = false;
   }
 
   function setGameplayControlsEnabled(enabled) {
     leftControl.disabled = !enabled;
     rightControl.disabled = !enabled;
+    mobileJumpButton.disabled = !enabled;
     calibrationMinusButton.disabled = !enabled;
     calibrationPlusButton.disabled = !enabled;
     mobileCalibrationMinusButton.disabled = !enabled;
@@ -1429,6 +1486,7 @@
 
     if (state.phase === "running") {
       state.phase = "paused";
+      clearThermalWarning();
       releaseAllInputs();
       state.dialPointerId = null;
       state.dialLastAngle = null;
@@ -1500,12 +1558,13 @@
 
     state.destinationReached = true;
     state.phase = "completed";
+    clearThermalWarning();
     if (activeLevel.number === 1) unlockLevel(2);
     awardLevelPoints("crossing", 200);
     awardLevelPoints("completion", activeLevel.number === 1 ? 50 : 150);
     awardLevelPoints(
       "time",
-      Math.floor(Math.max(0, state.timeRemaining)) * 10
+      Math.floor(Math.max(0, state.timeRemaining)) * 5
     );
     document.body.classList.remove("is-paused");
     releaseAllInputs();
@@ -1541,6 +1600,7 @@
     if (state.phase !== "running") return;
 
     state.phase = "failed";
+    clearThermalWarning();
     document.body.classList.remove("is-paused");
     releaseAllInputs();
     player.horizontalVelocity = 0;
@@ -1608,6 +1668,7 @@
     state.dialLastAngle = null;
     state.destinationReached = false;
     state.bridgeCrossingSoundPlayed = false;
+    clearThermalWarning();
     soundEffects.stopAll();
     backgroundMusic.stop(true);
     player.reset(START_PLATFORM, DESTINATION_PLATFORM);
@@ -1671,8 +1732,8 @@
     window.scrollTo(0, 0);
     updateCalibrationDisplay();
     messageDisplay.textContent = activeLevel.number === 1
-      ? `Set the micrometer to ${CALIBRATION_TARGET.toFixed(1)} mm with PLUS / MINUS, then roll right.`
-      : `Calibrate to ${CALIBRATION_TARGET.toFixed(1)} mm, avoid the moving cracks, and reach the goal before time runs out.`;
+      ? `Adjust in 0.5 mm steps to ${CALIBRATION_TARGET.toFixed(1)} mm. When the bridge turns green, roll right to the goal.`
+      : `Calibrate to ${CALIBRATION_TARGET.toFixed(1)} mm, then watch for crack warnings and jump with Space or JUMP.`;
     soundEffects.unlock();
     backgroundMusic.start(activeLevel.number, true);
   }
@@ -1819,6 +1880,11 @@
 
   bindTouchControl(leftControl, "left");
   bindTouchControl(rightControl, "right");
+  bindMobileTapControl(
+    mobileJumpButton,
+    () => player.jump(),
+    () => state.phase === "running"
+  );
 
   function bindMobileTapControl(button, action, isAvailable) {
     const activeTouchIds = new Set();
@@ -1990,15 +2056,15 @@
     drawPotteryDecorations();
     drawKilnLights(time);
     drawTiledFloor();
-    drawPlatforms();
-    drawMicrometerBridge(time);
-    drawMicrometerAssembly();
-    drawTargetIndicator(isBridgeCalibrated(), time);
     if (advanced) {
-      drawThermalCracks();
       drawDriftingFog();
     }
     drawFloatingSparks(time);
+    drawPlatforms();
+    drawMicrometerBridge(time);
+    if (advanced) drawThermalCracks();
+    drawMicrometerAssembly();
+    drawTargetIndicator(isBridgeCalibrated(), time);
 
     const vignette = context.createRadialGradient(450, 300, 180, 450, 300, 525);
     vignette.addColorStop(0, "rgba(12, 8, 7, 0)");
@@ -2535,7 +2601,10 @@
     const signalLabel = calibrated ? "BRIDGE CALIBRATED!" : "ALIGN BRIDGE";
     const pulse = 0.82 + (Math.sin(time / 240) + 1) * 0.09;
     const indicatorRadius = calibrated ? 20 + (Math.sin(time / 240) + 1) : 21;
+    const targetVisibility = 1 - getFogOpacity() * 0.55;
 
+    context.save();
+    context.globalAlpha = targetVisibility;
     context.save();
     context.globalAlpha = calibrated ? pulse : 0.85 + (pulse - 0.82) * 0.7;
     context.shadowColor = signalColor;
@@ -2573,6 +2642,7 @@
     context.textAlign = "center";
     context.fillStyle = signalColor;
     context.fillText(signalLabel, x, y - 70);
+    context.restore();
   }
 
   function drawThermalCracks() {
@@ -2642,8 +2712,14 @@
     });
   }
 
+  function getFogOpacity() {
+    return activeLevel.number === 2
+      ? Math.min(0.28, state.elapsedSeconds * 0.015)
+      : 0;
+  }
+
   function drawDriftingFog() {
-    const opacity = Math.min(0.46, state.elapsedSeconds * 0.02);
+    const opacity = getFogOpacity();
     if (opacity <= 0) return;
 
     context.save();
@@ -2801,13 +2877,21 @@
         const previousPlayerX = player.x;
         const bridgeCalibrated = isBridgeCalibrated();
         player.update(deltaSeconds, isBridgeCalibrated());
-        if (!state.bridgeCrossingSoundPlayed && bridgeCalibrated &&
+        if (player.fell) {
+          failLevel("The marble fell into the kiln gap. Restart and cross only when the bridge is safely aligned.");
+        }
+        if (state.phase === "running" && !state.bridgeCrossingSoundPlayed && bridgeCalibrated &&
             previousPlayerX < BRIDGE_START_X && player.x >= BRIDGE_START_X) {
           state.bridgeCrossingSoundPlayed = true;
           soundEffects.playCrossing();
+          if (activeLevel.number === 1) {
+            messageDisplay.textContent = "The bridge is holding. Keep rolling right to the destination.";
+          }
         }
         updateLevelProgress();
-        if (activeLevel.crackPaths.length > 0 && touchesThermalCrack()) {
+        updateThermalWarning();
+        if (state.phase === "running" && activeLevel.crackPaths.length > 0 &&
+            touchesThermalCrack(previousPlayerX, deltaSeconds)) {
           soundEffects.playCrack();
           penalizeScore(THERMAL_CRACK_PENALTY);
           failLevel("A moving thermal crack struck the marble. Restart and jump over the glowing fissures.");

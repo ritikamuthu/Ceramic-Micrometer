@@ -30,10 +30,11 @@ calibration controls.
 
 Calibrate the longer bridge precisely to 9.0 mm, then reach the destination
 before the 90-second timer expires. Watch for moving thermal cracks and amber
-warnings; press Space to jump over the cracks. Drifting fog gradually obscures
-the target indicator, while the numeric calibration reading remains visible in
-the HUD. Pause or resume with the on-screen button, P, or Escape. Reach the
-destination to earn a score based on your remaining time.
+warnings; press Space or the touch JUMP button to jump before a crack reaches
+the marble. Drifting fog gently dims the target indicator, while the numeric
+calibration reading remains visible in the HUD. Pause or resume with the
+on-screen button, P, or Escape. Reach the destination to earn a score based on
+your remaining time.
 
 Short sound effects are synthesized with the Web Audio API for rolling, jumping,
 micrometer adjustments, calibration, bridge crossing, score awards, hazards,
@@ -49,7 +50,7 @@ game and stops when a level ends.
 ## Scoring
 
 Earn 100 points for calibration and 200 for crossing safely. Level completion
-adds 50 points in Level 1 or 150 in Level 2, plus 10 points per remaining
+adds 50 points in Level 1 or 150 in Level 2, plus 5 points per remaining
 second. A thermal crack costs 50 points; the score never drops below zero.
 Scores carry from Level 1 into Level 2, and the highest score is saved in
 browser local storage.

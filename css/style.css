@@ -555,6 +555,44 @@ h1 {
     inset 0 0 32px rgb(0 0 0 / 45%);
 }
 
+.hazard-warning {
+  position: absolute;
+  z-index: 6;
+  bottom: 0.65rem;
+  left: 50%;
+  width: min(92%, 34rem);
+  padding: 0.45rem 0.7rem;
+  transform: translateX(-50%);
+  border: 1px solid rgb(255 198 116 / 78%);
+  border-radius: 0.6rem;
+  background: rgb(47 30 23 / 94%);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 38%);
+  color: #ffdda0;
+  font-size: clamp(0.65rem, 1.5vw, 0.82rem);
+  font-weight: 850;
+  letter-spacing: 0.035em;
+  line-height: 1.25;
+  text-align: center;
+  pointer-events: none;
+}
+
+.hazard-warning[hidden] {
+  display: none;
+}
+
+.hazard-warning.is-imminent {
+  border-color: #ff8873;
+  background: rgb(83 36 29 / 96%);
+  color: #ffe1d1;
+  animation: hazard-warning-pulse 420ms ease-in-out infinite alternate;
+}
+
+@keyframes hazard-warning-pulse {
+  to {
+    box-shadow: 0 0 18px rgb(255 91 70 / 48%);
+  }
+}
+
 .game-board.is-level-entering {
   animation: kiln-level-enter 620ms cubic-bezier(0.2, 0.72, 0.32, 1) both;
 }
@@ -850,6 +888,12 @@ body.is-paused .game-board::after {
   background: linear-gradient(145deg, #70513a, #3d3027);
 }
 
+.jump-control-button {
+  border-color: rgb(255 210 128 / 88%);
+  background: linear-gradient(145deg, #c78342, #74401f);
+  box-shadow: 0 4px 12px rgb(12 7 5 / 42%), inset 0 1px rgb(255 239 204 / 24%);
+}
+
 #gameCanvas {
   display: block;
   width: 100%;
@@ -1141,6 +1185,7 @@ body.is-paused .game-board::after {
 
 @media (prefers-reduced-motion: reduce) {
   .calibration-indicator.is-warning,
+  .hazard-warning.is-imminent,
   .game-board.is-level-entering,
   .completion-screen.is-success .completion-card,
   .completion-screen.is-failed .completion-card {
@@ -1491,10 +1536,10 @@ body.is-playing #gameCanvas {
   body.is-playing .mobile-control-panel {
     display: grid;
     flex: 0 0 auto;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(10, minmax(0, 1fr));
     grid-template-areas:
-      "left left left left right right right right"
-      "minus minus plus plus pause pause restart restart";
+      "left left left left left right right right right right"
+      "minus minus plus plus jump jump pause pause restart restart";
     gap: 0.4rem;
     padding: 0.45rem;
     border: 1px solid rgb(240 205 135 / 28%);
@@ -1527,6 +1572,10 @@ body.is-playing #gameCanvas {
 
   #mobileCalibrationPlusButton {
     grid-area: plus;
+  }
+
+  #mobileJumpButton {
+    grid-area: jump;
   }
 
   #mobilePauseGameButton {
@@ -1593,8 +1642,8 @@ body.is-playing #gameCanvas {
   }
 
   body.is-playing .mobile-control-panel {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    grid-template-areas: "left right minus plus pause restart";
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-areas: "left right minus plus jump pause restart";
     gap: 0.35rem;
     padding: 0.35rem;
   }

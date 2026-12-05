@@ -110,17 +110,21 @@
           <div class="menu-instructions">
             <p>
               Adjust the micrometer with <strong>PLUS / MINUS</strong>,
-              <strong>Q / E</strong>, or by dragging the dial until the bridge
-              indicator turns green.
+              <strong>Q / E</strong>, or drag the dial. Each step changes the
+              reading by 0.5 mm; the bridge turns green once it is aligned and
+              safe to cross.
             </p>
             <p>
               Roll with <strong>RIGHT / D</strong> and <strong>LEFT / A</strong>.
               On touch devices, use the on-screen movement and calibration buttons.
-              Press <strong>Space</strong> to jump when available.
+              Press <strong>Space</strong> or the touch <strong>JUMP</strong>
+              button to jump when available.
             </p>
             <p>
-              Level 1 is a calm introduction. Level 2 adds moving thermal cracks,
-              warning zones, fog, and a shorter timer. Pause or resume with
+              Level 1 is a calm introduction. Level 2 adds moving thermal cracks:
+              watch for the warning and jump before a fissure reaches the marble.
+              Fog dims the target indicator, but the numeric reading stays clear.
+              Pause or resume with
               <strong>P</strong>, <strong>Escape</strong>, or the Pause button.
             </p>
           </div>
@@ -172,6 +176,7 @@
                   min="0"
                   max="100"
                   step="5"
+       
                   value="35"
                   aria-label="Background music volume"
                   aria-valuetext="35 percent"
@@ -237,18 +242,16 @@
         <aside class="level-tutorial" aria-labelledby="tutorialTitle">
           <h2 id="tutorialTitle">Level 1 · Quick guide</h2>
           <p id="tutorialLevelOne">
-            Use <strong>PLUS / MINUS</strong>, <strong>Q / E</strong>, or drag
-            the dial to reach <strong>7.5 mm</strong>. When the indicator turns
-            green, roll right with <strong>RIGHT / D</strong> to cross the bridge.
-            Press <strong>P</strong> or <strong>Escape</strong>, or choose
-            Pause to stop the timer.
+            Adjust in <strong>0.5 mm steps</strong> with PLUS / MINUS or Q / E,
+            or drag the dial to reach <strong>7.5 mm</strong>. Green confirms the
+            bridge is safe. Roll with <strong>RIGHT / D</strong>; use LEFT / A
+            to stop or return.
           </p>
           <p id="tutorialLevelTwo" hidden>
             Calibrate to <strong>9.0 mm</strong> before the 01:30 timer runs out.
-            Watch for amber warnings and press <strong>Space</strong> to jump over
-            moving cracks. Fog dims the target; use the HUD reading. Press
-            <strong>P</strong> or <strong>Escape</strong>, or choose Pause to
-            stop the timer.
+            Amber warnings show approaching cracks. Jump with <strong>Space</strong>
+            or the touch <strong>JUMP</strong> button before a crack reaches you.
+            Fog dims the target; use the clear HUD reading.
           </p>
         </aside>
 
@@ -265,6 +268,7 @@
           >
             Your browser does not support HTML canvas. Please use a modern browser.
           </canvas>
+          <div id="hazardWarning" class="hazard-warning" role="alert" hidden></div>
           <button
             id="pauseGameButton"
             class="pause-game-button"
@@ -401,6 +405,14 @@
           >
             <span aria-hidden="true">+</span> PLUS
           </button>
+          <button
+            id="mobileJumpButton"
+            class="mobile-control-button jump-control-button"
+            type="button"
+            aria-label="Jump marble"
+            aria-controls="gameCanvas"
+            disabled
+          >JUMP</button>
           <button
             id="mobilePauseGameButton"
             class="mobile-control-button mobile-pause-button"
