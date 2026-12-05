@@ -11,6 +11,10 @@ visual warning at 10 seconds. It also shows calibration status and animated
 score changes. A correctly calibrated bridge glows green, while level starts
 and success or failure screens use brief transition effects.
 
+The main menu offers Play, Level Selection, Instructions, and Sound Settings.
+Level 2 unlocks after completing Level 1; that unlock and the best score are
+saved in browser local storage.
+
 ### Level 1
 
 Calibrate the bridge to 7.5 mm with Q/E, PLUS/MINUS, or by dragging the dial.
@@ -60,9 +64,9 @@ Restart resets the current level's timer, calibration, marble, and hazards
 without clearing the current run's score or saved high score. Starting a new
 game from the main menu resets the current score but preserves the high score.
 
-After Level 1, choose Next Level or Replay Level. Completing Level 2 shows the
-final victory screen with Replay Level and Main Menu options. A Game Over screen
-shows the reason and final score, with Retry Level and Main Menu actions.
+After Level 1, choose Next Level, Play Again, or Main Menu. Completing Level 2
+shows the final victory screen with Play Again and Main Menu options. A Game Over
+screen shows the reason and final score, with Retry Level and Main Menu actions.
 
 ## Technologies
 

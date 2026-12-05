@@ -23,7 +23,169 @@
     </header>
 
     <main class="page-shell">
-      <section class="game-panel" aria-label="Game">
+      <section id="gamePanel" class="game-panel" aria-label="Game">
+        <section
+          id="mainMenuScreen"
+          class="menu-screen main-menu-screen"
+          aria-labelledby="menuTitle"
+        >
+          <p class="menu-eyebrow">A kiln-side game</p>
+          <h2 id="menuTitle" class="menu-title">Ceramic Micrometer</h2>
+          <p class="menu-description">
+            Shape your route through a glowing pottery kiln. Calibrate carefully,
+            then guide your ceramic marble to safety.
+          </p>
+          <p class="menu-best-score">
+            BEST SCORE <strong id="menuBestScore">0</strong>
+          </p>
+          <nav class="menu-actions" aria-label="Main menu">
+            <button id="menuPlayButton" class="menu-action-button is-primary" type="button">
+              PLAY
+            </button>
+            <button id="menuLevelSelectionButton" class="menu-action-button" type="button">
+              LEVEL SELECTION
+            </button>
+            <button id="menuInstructionsButton" class="menu-action-button" type="button">
+              INSTRUCTIONS
+            </button>
+            <button id="menuSoundSettingsButton" class="menu-action-button" type="button">
+              SOUND SETTINGS
+            </button>
+          </nav>
+        </section>
+
+        <section
+          id="levelSelectionScreen"
+          class="menu-screen secondary-menu-screen"
+          aria-labelledby="levelSelectionTitle"
+          hidden
+        >
+          <div class="menu-screen-heading">
+            <div>
+              <p class="menu-eyebrow">Choose your chamber</p>
+              <h2 id="levelSelectionTitle" class="menu-title">Level Selection</h2>
+            </div>
+            <button class="menu-navigation-button menu-back-button" type="button">Back</button>
+          </div>
+          <div class="level-choice-grid">
+            <button id="selectLevelOneButton" class="level-choice-button" type="button">
+              <span class="level-choice-number">01</span>
+              <span class="level-choice-title">Beginner Kiln</span>
+              <span class="level-choice-description">A relaxed first calibration.</span>
+              <span class="level-choice-status">UNLOCKED</span>
+            </button>
+            <button
+              id="selectLevelTwoButton"
+              class="level-choice-button is-locked"
+              type="button"
+              disabled
+              aria-describedby="levelTwoStatus"
+            >
+              <span class="level-choice-number">02</span>
+              <span class="level-choice-title">Thermal Challenge</span>
+              <span class="level-choice-description">Moving cracks and drifting fog.</span>
+              <span id="levelTwoStatus" class="level-choice-status">
+                Complete Beginner Kiln to unlock
+              </span>
+            </button>
+          </div>
+          <div class="menu-footer-actions">
+            <button class="menu-navigation-button menu-home-button" type="button">Main Menu</button>
+          </div>
+        </section>
+
+        <section
+          id="instructionsScreen"
+          class="menu-screen secondary-menu-screen"
+          aria-labelledby="instructionsTitle"
+          hidden
+        >
+          <div class="menu-screen-heading">
+            <div>
+              <p class="menu-eyebrow">Learn the controls</p>
+              <h2 id="instructionsTitle" class="menu-title">How to Play</h2>
+            </div>
+            <button class="menu-navigation-button menu-back-button" type="button">Back</button>
+          </div>
+          <div class="menu-instructions">
+            <p>
+              Adjust the micrometer with <strong>PLUS / MINUS</strong>,
+              <strong>Q / E</strong>, or by dragging the dial until the bridge
+              indicator turns green.
+            </p>
+            <p>
+              Roll with <strong>RIGHT / D</strong> and <strong>LEFT / A</strong>.
+              On touch devices, use the on-screen movement and calibration buttons.
+              Press <strong>Space</strong> to jump when available.
+            </p>
+            <p>
+              Level 1 is a calm introduction. Level 2 adds moving thermal cracks,
+              warning zones, fog, and a shorter timer. Pause or resume with
+              <strong>P</strong>, <strong>Escape</strong>, or the Pause button.
+            </p>
+          </div>
+          <div class="menu-footer-actions">
+            <button class="menu-navigation-button menu-home-button" type="button">Main Menu</button>
+          </div>
+        </section>
+
+        <section
+          id="soundSettingsScreen"
+          class="menu-screen secondary-menu-screen"
+          aria-labelledby="soundSettingsTitle"
+          hidden
+        >
+          <div class="menu-screen-heading">
+            <div>
+              <p class="menu-eyebrow">Personalize your kiln</p>
+              <h2 id="soundSettingsTitle" class="menu-title">Sound Settings</h2>
+            </div>
+            <button class="menu-navigation-button menu-back-button" type="button">Back</button>
+          </div>
+          <p class="menu-description">
+            Background music and gameplay sound effects have separate controls.
+            The volume slider changes music only.
+          </p>
+          <div id="audioSettingsControls" class="audio-settings-controls">
+            <div id="audioControls" class="audio-controls" aria-label="Audio controls">
+              <button
+                id="soundToggleButton"
+                class="sound-toggle-button"
+                type="button"
+                aria-label="Turn sound effects off"
+                aria-pressed="true"
+                title="Turn sound effects off"
+              >SOUND ON</button>
+              <button
+                id="musicToggleButton"
+                class="music-toggle-button"
+                type="button"
+                aria-label="Turn background music off"
+                aria-pressed="true"
+                title="Turn background music off"
+              >MUSIC ON</button>
+              <label class="music-volume-control" for="musicVolumeSlider">
+                <span aria-hidden="true">VOL</span>
+                <input
+                  id="musicVolumeSlider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  value="35"
+                  aria-label="Background music volume"
+                  aria-valuetext="35 percent"
+                >
+                <output id="musicVolumeValue" for="musicVolumeSlider">35%</output>
+              </label>
+            </div>
+          </div>
+          <div class="menu-footer-actions">
+            <button class="menu-navigation-button menu-home-button" type="button">Main Menu</button>
+          </div>
+        </section>
+
+        <div id="gameContent" class="game-content" hidden>
         <dl class="game-hud" aria-label="Game status">
           <div class="hud-item">
             <dt>Level</dt>
@@ -119,38 +281,12 @@
             hidden
             disabled
           >Restart</button>
-          <div class="audio-controls" aria-label="Audio controls">
-            <button
-              id="soundToggleButton"
-              class="sound-toggle-button"
-              type="button"
-              aria-label="Turn sound effects off"
-              aria-pressed="true"
-              title="Turn sound effects off"
-            >SOUND ON</button>
-            <button
-              id="musicToggleButton"
-              class="music-toggle-button"
-              type="button"
-              aria-label="Turn background music off"
-              aria-pressed="true"
-              title="Turn background music off"
-            >MUSIC ON</button>
-            <label class="music-volume-control" for="musicVolumeSlider">
-              <span aria-hidden="true">VOL</span>
-              <input
-                id="musicVolumeSlider"
-                type="range"
-                min="0"
-                max="100"
-                step="5"
-                value="35"
-                aria-label="Background music volume"
-                aria-valuetext="35 percent"
-              >
-              <output id="musicVolumeValue" for="musicVolumeSlider">35%</output>
-            </label>
-          </div>
+          <button
+            id="pauseMainMenuButton"
+            class="pause-main-menu-button menu-navigation-button"
+            type="button"
+            hidden
+          >Main Menu</button>
           <div class="calibration-controls" aria-label="Micrometer adjustment controls">
             <button
               id="calibrationMinusButton"
@@ -216,7 +352,7 @@
               <p class="completion-score">Highest score: <span id="completionHighScore">0</span></p>
               <div class="completion-actions">
                 <button id="continueLevelButton" type="button" hidden>Next Level</button>
-                <button id="playAgainButton" type="button" hidden>Replay Level</button>
+                <button id="playAgainButton" type="button" hidden>Play Again</button>
                 <button id="restartLevelButton" type="button" hidden>Retry Level</button>
                 <button id="mainMenuButton" type="button" hidden>Main Menu</button>
               </div>
@@ -286,21 +422,7 @@
         <p id="gameMessage" class="game-message" role="status" aria-live="polite">
           Welcome! Press Start Game to begin Level 1.
         </p>
-      </section>
-
-      <section class="instructions" aria-labelledby="instructionsTitle">
-        <h2 id="instructionsTitle">Before you enter the kiln</h2>
-        <p>
-          Use <strong>Left / A</strong> and <strong>Right / D</strong> to roll
-          along the shelf. Adjust the micrometer with <strong>Q / E</strong>,
-          <strong>− / +</strong>, or drag its dial until the bridge indicator
-          turns green. On touch devices, use the on-screen LEFT / RIGHT and
-          PLUS / MINUS buttons. Use <strong>Space</strong> to jump when available.
-          Press <strong>P</strong> or <strong>Escape</strong>, or choose Pause,
-          to pause and resume the countdown. Use SOUND ON/OFF and MUSIC ON/OFF
-          above the scene to control sound effects and background music
-          independently; the music volume slider affects music only.
-        </p>
+        </div>
       </section>
     </main>
   </body>

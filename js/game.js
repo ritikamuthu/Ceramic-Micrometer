@@ -7,6 +7,7 @@
   const CALIBRATION_MAX = 10;
   const CALIBRATION_STEP = 0.5;
   const HIGH_SCORE_STORAGE_KEY = "g0759CeramicMicrometerHighScore";
+  const LEVEL_PROGRESS_STORAGE_KEY = "g0759CeramicMicrometerUnlockedLevel";
   const THERMAL_CRACK_PENALTY = 50;
   const LEVEL_CONFIGS = {
     1: {
@@ -50,6 +51,24 @@
   const DIAL_RADIUS = 58;
   const canvas = document.getElementById("gameCanvas");
   const gameBoard = document.getElementById("gameBoard");
+  const gamePanel = document.getElementById("gamePanel");
+  const gameContent = document.getElementById("gameContent");
+  const mainMenuScreen = document.getElementById("mainMenuScreen");
+  const levelSelectionScreen = document.getElementById("levelSelectionScreen");
+  const instructionsScreen = document.getElementById("instructionsScreen");
+  const soundSettingsScreen = document.getElementById("soundSettingsScreen");
+  const audioSettingsControls = document.getElementById("audioSettingsControls");
+  const audioControls = document.getElementById("audioControls");
+  const menuBestScoreDisplay = document.getElementById("menuBestScore");
+  const selectLevelOneButton = document.getElementById("selectLevelOneButton");
+  const selectLevelTwoButton = document.getElementById("selectLevelTwoButton");
+  const levelTwoStatusDisplay = document.getElementById("levelTwoStatus");
+  const menuPlayButton = document.getElementById("menuPlayButton");
+  const menuLevelSelectionButton =
+    document.getElementById("menuLevelSelectionButton");
+  const menuInstructionsButton = document.getElementById("menuInstructionsButton");
+  const menuSoundSettingsButton =
+    document.getElementById("menuSoundSettingsButton");
   const startButton = document.getElementById("startGameButton");
   const levelDisplay = document.getElementById("currentLevel");
   const scoreDisplay = document.getElementById("score");
@@ -103,16 +122,25 @@
   const restartLevelButton = document.getElementById("restartLevelButton");
   const mainMenuButton = document.getElementById("mainMenuButton");
   const pauseGameButton = document.getElementById("pauseGameButton");
+  const pauseMainMenuButton =
+    document.getElementById("pauseMainMenuButton");
   const restartGameButton = document.getElementById("restartGameButton");
   const mobileRestartGameButton = document.getElementById("mobileRestartGameButton");
 
-  if (!canvas || !gameBoard || !startButton || !levelDisplay || !scoreDisplay ||
+  if (!canvas || !gameBoard || !gamePanel || !gameContent ||
+      !mainMenuScreen || !levelSelectionScreen || !instructionsScreen ||
+      !soundSettingsScreen || !audioSettingsControls || !audioControls ||
+      !menuBestScoreDisplay || !selectLevelOneButton || !selectLevelTwoButton ||
+      !levelTwoStatusDisplay || !menuPlayButton || !menuLevelSelectionButton ||
+      !menuInstructionsButton || !menuSoundSettingsButton ||
+      !startButton || !levelDisplay || !scoreDisplay ||
       !soundToggleButton || !musicToggleButton ||
       !musicVolumeSlider || !musicVolumeValue ||
       !scoreNotificationDisplay ||
       !highScoreDisplay ||
       !timerDisplay || !timerHudItem || !timerWarningDisplay ||
-      !pauseGameButton || !messageDisplay || !tutorialTitle ||
+      !pauseGameButton || !pauseMainMenuButton ||
+      !messageDisplay || !tutorialTitle ||
       !tutorialLevelOne || !tutorialLevelTwo || !leftControl || !rightControl ||
       !mobileCalibrationMinusButton || !mobileCalibrationPlusButton ||
       !mobilePauseGameButton ||
@@ -667,6 +695,13 @@
       : 0;
   }
 
+  function loadUnlockedLevel() {
+    const savedLevel = Number(window.localStorage.getItem(LEVEL_PROGRESS_STORAGE_KEY));
+    return Number.isFinite(savedLevel) && savedLevel >= 2 ? 2 : 1;
+  }
+
+  let unlockedLevel = loadUnlockedLevel();
+
   function createLevelAwards() {
     return {
       calibration: null,
@@ -708,6 +743,79 @@
     () => state.phase === "running"
   );
 
+  const menuScreens = {
+    main: mainMenuScreen,
+    levels: levelSelectionScreen,
+    instructions: instructionsScreen,
+    settings: soundSettingsScreen
+  };
+  const menuScreenLabels = {
+    main: "Main menu",
+    levels: "Level selection",
+    instructions: "Instructions",
+    settings: "Sound settings"
+  };
+  let activeMenuScreen = "main";
+
+  function updateMenuStats() {
+    menuBestScoreDisplay.textContent = String(state.highScore);
+    const isLevelTwoUnlocked = unlockedLevel >= 2;
+    selectLevelTwoButton.disabled = !isLevelTwoUnlocked;
+    selectLevelTwoButton.classList.toggle("is-locked", !isLevelTwoUnlocked);
+    selectLevelTwoButton.setAttribute(
+      "aria-label",
+      isLevelTwoUnlocked
+        ? "Select Level 2: Thermal Challenge, unlocked"
+        : "Level 2: Thermal Challenge, locked. Complete Level 1 to unlock."
+    );
+    levelTwoStatusDisplay.textContent = isLevelTwoUnlocked
+      ? "UNLOCKED"
+      : "Complete Beginner Kiln to unlock";
+  }
+
+  function unlockLevel(levelNumber) {
+    if (levelNumber <= unlockedLevel) return;
+    unlockedLevel = Math.min(2, levelNumber);
+    window.localStorage.setItem(
+      LEVEL_PROGRESS_STORAGE_KEY,
+      String(unlockedLevel)
+    );
+    updateMenuStats();
+  }
+
+  function showMenuScreen(screenName, shouldFocus = true) {
+    const screen = menuScreens[screenName];
+    if (!screen) {
+      throw new RangeError(`Unknown ceramic micrometer menu screen: ${screenName}`);
+    }
+
+    activeMenuScreen = screenName;
+    Object.keys(menuScreens).forEach((name) => {
+      menuScreens[name].hidden = name !== screenName;
+    });
+    gameContent.hidden = true;
+    audioSettingsControls.appendChild(audioControls);
+    document.body.classList.remove("is-playing", "is-paused");
+    gamePanel.setAttribute("aria-label", menuScreenLabels[screenName]);
+    if (shouldFocus) {
+      const firstControl = screen.querySelector(
+        "button:not(:disabled), input:not(:disabled)"
+      );
+      if (firstControl) firstControl.focus();
+    }
+  }
+
+  function showGameContent() {
+    Object.keys(menuScreens).forEach((name) => {
+      menuScreens[name].hidden = true;
+    });
+    activeMenuScreen = null;
+    gamePanel.setAttribute("aria-label", "Game");
+    gameContent.hidden = false;
+    gameBoard.appendChild(audioControls);
+    resizeCanvas();
+  }
+
   function animateScoreChange(isPenalty) {
     scoreDisplay.classList.remove("score-pop", "score-loss");
     void scoreDisplay.offsetWidth;
@@ -745,6 +853,7 @@
       state.highScore = state.score;
       window.localStorage.setItem(HIGH_SCORE_STORAGE_KEY, String(state.highScore));
       highScoreDisplay.textContent = String(state.highScore);
+      updateMenuStats();
     }
     animateScoreChange(points < 0);
   }
@@ -1180,6 +1289,7 @@
       button.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
       button.setAttribute("aria-pressed", String(paused));
     });
+    pauseMainMenuButton.hidden = !paused;
   }
 
   function togglePause() {
@@ -1261,6 +1371,7 @@
 
     state.destinationReached = true;
     state.phase = "completed";
+    if (activeLevel.number === 1) unlockLevel(2);
     awardLevelPoints("crossing", 200);
     awardLevelPoints("completion", activeLevel.number === 1 ? 50 : 150);
     awardLevelPoints(
@@ -1292,7 +1403,7 @@
         showContinue: isBeginnerLevel,
         showPlayAgain: true,
         showRetry: false,
-        showMainMenu: !isBeginnerLevel
+        showMainMenu: true
       }
     );
   }
@@ -1411,6 +1522,7 @@
 
   function startLevel(levelNumber, options = {}) {
     const { newGame = false, preserveAwards = false } = options;
+    showGameContent();
     resetLevel(levelNumber, {
       focusStartButton: false,
       resetScore: newGame,
@@ -1432,6 +1544,7 @@
     messageDisplay.textContent = activeLevel.number === 1
       ? `Set the micrometer to ${CALIBRATION_TARGET.toFixed(1)} mm with PLUS / MINUS, then roll right.`
       : `Calibrate to ${CALIBRATION_TARGET.toFixed(1)} mm, avoid the moving cracks, and reach the goal before time runs out.`;
+    soundEffects.unlock();
     backgroundMusic.start(activeLevel.number, true);
   }
 
@@ -1444,8 +1557,10 @@
   }
 
   function returnToMainMenu() {
-    if (state.phase !== "completed" && state.phase !== "failed") return;
+    if (state.phase !== "completed" && state.phase !== "failed" &&
+        state.phase !== "paused") return;
     resetLevel(1, { resetScore: true });
+    showMenuScreen("main");
   }
 
   function canvasPoint(event) {
@@ -1487,6 +1602,13 @@
 
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
+    if (key === "escape" && state.phase === "ready" &&
+        activeMenuScreen && activeMenuScreen !== "main") {
+      event.preventDefault();
+      showMenuScreen("main");
+      return;
+    }
+
     if (key === "p" || key === "escape") {
       if (state.phase === "running" || state.phase === "paused") {
         event.preventDefault();
@@ -2579,9 +2701,33 @@
 
   startButton.addEventListener("click", () => {
     if (state.phase === "ready") {
-      soundEffects.unlock();
       startLevel(state.levelNumber, { newGame: true });
     }
+  });
+
+  menuPlayButton.addEventListener("click", () => {
+    startLevel(1, { newGame: true });
+  });
+  menuLevelSelectionButton.addEventListener("click", () => {
+    showMenuScreen("levels");
+  });
+  menuInstructionsButton.addEventListener("click", () => {
+    showMenuScreen("instructions");
+  });
+  menuSoundSettingsButton.addEventListener("click", () => {
+    showMenuScreen("settings");
+  });
+  selectLevelOneButton.addEventListener("click", () => {
+    startLevel(1, { newGame: true });
+  });
+  selectLevelTwoButton.addEventListener("click", () => {
+    if (unlockedLevel >= 2) startLevel(2, { newGame: true });
+  });
+  document.querySelectorAll(".menu-back-button").forEach((button) => {
+    button.addEventListener("click", () => showMenuScreen("main"));
+  });
+  document.querySelectorAll(".menu-home-button").forEach((button) => {
+    button.addEventListener("click", () => showMenuScreen("main"));
   });
 
   gameBoard.addEventListener("animationend", (event) => {
@@ -2596,6 +2742,7 @@
   });
 
   pauseGameButton.addEventListener("click", togglePause);
+  pauseMainMenuButton.addEventListener("click", returnToMainMenu);
   restartGameButton.addEventListener("click", restartCurrentLevel);
   continueLevelButton.addEventListener("click", () => {
     if (state.phase === "completed" && state.levelNumber === 1) startLevel(2);
@@ -2613,6 +2760,8 @@
   mainMenuButton.addEventListener("click", returnToMainMenu);
 
   levelDisplay.textContent = `LEVEL ${activeLevel.number}`;
+  updateMenuStats();
+  showMenuScreen("main", false);
   updateTimerDisplay();
   setPauseButtonState(false);
   scoreDisplay.textContent = String(state.score);
