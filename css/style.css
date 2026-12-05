@@ -18,12 +18,10 @@
 }
 
 html {
-  min-width: 320px;
   background: #211a17;
 }
 
 body {
-  min-width: 320px;
   min-height: 100vh;
   margin: 0;
   background:
@@ -91,7 +89,7 @@ h1 {
 
 .game-hud {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.75rem;
   margin: 0 0 1rem;
 }
@@ -120,6 +118,22 @@ h1 {
   font-weight: 750;
 }
 
+.calibration-unit {
+  color: #d3b68f;
+  font-size: 0.8em;
+}
+
+.calibration-indicator {
+  margin-left: 0.25rem;
+  color: #ed6a59;
+  font-size: 0.8em;
+  text-shadow: 0 0 8px currentColor;
+}
+
+.calibration-indicator.is-safe {
+  color: #74dc91;
+}
+
 .game-board {
   position: relative;
   overflow: hidden;
@@ -134,6 +148,62 @@ h1 {
 
 .touch-controls {
   display: none;
+}
+
+.calibration-controls {
+  position: absolute;
+  z-index: 2;
+  top: 41%;
+  left: 50%;
+  display: flex;
+  width: min(380px, 85%);
+  justify-content: space-between;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.calibration-control-button {
+  display: inline-flex;
+  min-width: 70px;
+  min-height: 54px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid rgb(255 218 158 / 72%);
+  border-radius: 0.75rem;
+  background: linear-gradient(145deg, rgb(160 79 48 / 96%), rgb(73 39 29 / 97%));
+  box-shadow: 0 4px 14px rgb(12 7 5 / 48%), inset 0 1px rgb(255 239 204 / 20%);
+  color: #fff1d2;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.calibration-control-button span {
+  color: #ffe2a0;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.calibration-control-button:active:not(:disabled) {
+  transform: translateY(2px);
+  background: linear-gradient(145deg, #dd9455, #9d4c30);
+}
+
+.calibration-control-button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.calibration-control-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
 }
 
 #gameCanvas {
@@ -264,6 +334,12 @@ h1 {
     cursor: not-allowed;
     opacity: 0.62;
   }
+
+  .calibration-control-button {
+    min-width: 76px;
+    min-height: 58px;
+    padding-inline: 0.5rem;
+  }
 }
 
 body.is-playing .site-header {
@@ -311,6 +387,7 @@ body.is-playing #gameCanvas {
   }
 
   .game-hud {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.5rem;
     margin-bottom: 0.7rem;
   }
@@ -396,6 +473,18 @@ body.is-playing #gameCanvas {
     min-height: 52px;
     padding: 0.35rem 0.45rem;
     font-size: 0.7rem;
+  }
+
+  body.is-playing .calibration-controls {
+    top: 38%;
+    width: min(330px, 82%);
+  }
+
+  body.is-playing .calibration-control-button {
+    min-width: 64px;
+    min-height: 48px;
+    padding-inline: 0.4rem;
+    font-size: 0.62rem;
   }
 }
 

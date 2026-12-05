@@ -4,6 +4,17 @@
   const WORLD_WIDTH = 900;
   const WORLD_HEIGHT = 600;
   const START_PLATFORM = { x: 78, y: 450, width: 236, height: 24 };
+  const DESTINATION_PLATFORM = { x: 586, y: 386, width: 236, height: 24 };
+  const BRIDGE_START_X = START_PLATFORM.x + START_PLATFORM.width;
+  const BRIDGE_END_X = DESTINATION_PLATFORM.x;
+  const CALIBRATION_MIN = 0;
+  const CALIBRATION_MAX = 10;
+  const CALIBRATION_STEP = 0.5;
+  const CALIBRATION_TARGET = 7.5;
+  const CALIBRATION_TOLERANCE = 0.25;
+  const BRIDGE_OFFSET_PER_UNIT = 8;
+  const DIAL_CENTER = { x: 450, y: 250 };
+  const DIAL_RADIUS = 58;
   const canvas = document.getElementById("gameCanvas");
   const startButton = document.getElementById("startGameButton");
   const levelDisplay = document.getElementById("currentLevel");
@@ -12,9 +23,15 @@
   const messageDisplay = document.getElementById("gameMessage");
   const leftControl = document.getElementById("moveLeftButton");
   const rightControl = document.getElementById("moveRightButton");
+  const calibrationValueDisplay = document.getElementById("calibrationValue");
+  const calibrationIndicator = document.getElementById("calibrationIndicator");
+  const calibrationMinusButton = document.getElementById("calibrationMinusButton");
+  const calibrationPlusButton = document.getElementById("calibrationPlusButton");
 
   if (!canvas || !startButton || !levelDisplay || !scoreDisplay ||
-      !timerDisplay || !messageDisplay || !leftControl || !rightControl) {
+      !timerDisplay || !messageDisplay || !leftControl || !rightControl ||
+      !calibrationValueDisplay || !calibrationIndicator ||
+      !calibrationMinusButton || !calibrationPlusButton) {
     throw new Error("Ceramic Micrometer could not initialize: a required game element is missing.");
   }
 
@@ -29,8 +46,26 @@
     lastFrameTime: null,
     scale: 1,
     offsetX: 0,
-    offsetY: 0
+    offsetY: 0,
+    calibration: 2,
+    bridgeOffset: (2 - CALIBRATION_TARGET) * BRIDGE_OFFSET_PER_UNIT,
+    dialPointerId: null,
+    dialLastAngle: null,
+    destinationReached: false
   };
+
+  function bridgeSurfaceY(x, offset = state.bridgeOffset) {
+    const clampedX = Math.max(BRIDGE_START_X, Math.min(BRIDGE_END_X, x));
+    const progress = (clampedX - BRIDGE_START_X) / (BRIDGE_END_X - BRIDGE_START_X);
+    return START_PLATFORM.y +
+      (DESTINATION_PLATFORM.y - START_PLATFORM.y) * progress +
+      offset;
+  }
+
+  function isBridgeCalibrated() {
+    return Math.abs(state.calibration - CALIBRATION_TARGET) <= CALIBRATION_TOLERANCE &&
+      Math.abs(state.bridgeOffset) <= CALIBRATION_TOLERANCE * BRIDGE_OFFSET_PER_UNIT + 0.25;
+  }
 
   class Player {
     constructor(platform) {
@@ -43,6 +78,7 @@
       this.rollingAngle = 0;
       this.grounded = true;
       this.platform = platform;
+      this.destinationPlatform = DESTINATION_PLATFORM;
       this.inputDirection = 0;
       this.acceleration = 900;
       this.friction = 1250;
@@ -62,7 +98,7 @@
       this.grounded = false;
     }
 
-    update(deltaSeconds) {
+    update(deltaSeconds, bridgeCalibrated) {
       if (deltaSeconds <= 0) return;
 
       if (this.inputDirection !== 0) {
@@ -77,11 +113,14 @@
           Math.max(0, Math.abs(this.horizontalVelocity) - frictionStep);
       }
 
+      const previousX = this.x;
       const previousBottom = this.y + this.radius;
       this.verticalVelocity += this.gravity * deltaSeconds;
       this.x += this.horizontalVelocity * deltaSeconds;
       const minimumX = this.platform.x + this.radius;
-      const maximumX = this.platform.x + this.platform.width - this.radius;
+      const maximumX = bridgeCalibrated
+        ? this.destinationPlatform.x + this.destinationPlatform.width - this.radius
+        : this.platform.x + this.platform.width - this.radius;
       if (this.x < minimumX || this.x > maximumX) {
         this.x = Math.max(minimumX, Math.min(maximumX, this.x));
         this.horizontalVelocity = 0;
@@ -89,15 +128,54 @@
       this.y += this.verticalVelocity * deltaSeconds;
 
       const platformRight = this.platform.x + this.platform.width;
-      const overlapsPlatform = this.x + this.radius > this.platform.x &&
+      const overlapsStartPlatform = this.x + this.radius > this.platform.x &&
         this.x - this.radius < platformRight;
-      const landedOnPlatform = this.verticalVelocity >= 0 &&
-        previousBottom <= this.platform.y &&
-        this.y + this.radius >= this.platform.y &&
-        overlapsPlatform;
+      const wasOnStartPlatform = this.grounded &&
+        previousX + this.radius > this.platform.x &&
+        previousX - this.radius < platformRight &&
+        Math.abs(previousBottom - this.platform.y) <= 2;
+      let supportY = null;
+      const landedOn = (surfaceY) => this.verticalVelocity >= 0 &&
+        previousBottom <= surfaceY &&
+        this.y + this.radius >= surfaceY;
 
-      if (landedOnPlatform) {
-        this.y = this.platform.y - this.radius;
+      if (overlapsStartPlatform &&
+          (wasOnStartPlatform || landedOn(this.platform.y))) {
+        supportY = this.platform.y;
+      }
+
+      if (bridgeCalibrated) {
+        const overlapsBridge = this.x + this.radius > BRIDGE_START_X &&
+          this.x - this.radius < BRIDGE_END_X;
+        const previousBridgeY = bridgeSurfaceY(previousX);
+        const wasOnBridge = this.grounded &&
+          previousX + this.radius > BRIDGE_START_X &&
+          previousX - this.radius < BRIDGE_END_X &&
+          Math.abs(previousBottom - previousBridgeY) <= 2;
+        const currentBridgeY = bridgeSurfaceY(this.x);
+
+        if (overlapsBridge && (wasOnBridge || landedOn(currentBridgeY))) {
+          supportY = supportY === null ? currentBridgeY : Math.min(supportY, currentBridgeY);
+        }
+      }
+
+      const destinationRight = this.destinationPlatform.x + this.destinationPlatform.width;
+      const overlapsDestination = this.x + this.radius > this.destinationPlatform.x &&
+        this.x - this.radius < destinationRight;
+      const wasOnDestination = this.grounded &&
+        previousX + this.radius > this.destinationPlatform.x &&
+        previousX - this.radius < destinationRight &&
+        Math.abs(previousBottom - this.destinationPlatform.y) <= 2;
+
+      if (overlapsDestination &&
+          (wasOnDestination || landedOn(this.destinationPlatform.y))) {
+        supportY = supportY === null
+          ? this.destinationPlatform.y
+          : Math.min(supportY, this.destinationPlatform.y);
+      }
+
+      if (supportY !== null) {
+        this.y = supportY - this.radius;
         this.verticalVelocity = 0;
         this.grounded = true;
       } else {
@@ -117,7 +195,7 @@
     }
 
     draw(ctx) {
-      const shadowY = this.platform.y + 2;
+      const shadowY = this.y + this.radius + 2;
       const shadow = ctx.createRadialGradient(
         this.x,
         shadowY,
@@ -224,9 +302,79 @@
     ["arrowright", "right"],
     ["d", "right"]
   ]);
+  const calibrationKeys = new Map([
+    ["q", -CALIBRATION_STEP],
+    ["[", -CALIBRATION_STEP],
+    ["-", -CALIBRATION_STEP],
+    ["_", -CALIBRATION_STEP],
+    ["e", CALIBRATION_STEP],
+    ["]", CALIBRATION_STEP],
+    ["=", CALIBRATION_STEP],
+    ["+", CALIBRATION_STEP]
+  ]);
 
   function refreshMovementInput() {
     player.setMovement(inputs.left.size > 0, inputs.right.size > 0);
+  }
+
+  function updateCalibrationDisplay() {
+    calibrationValueDisplay.textContent = state.calibration.toFixed(1);
+    const calibrated = isBridgeCalibrated();
+    calibrationIndicator.classList.toggle("is-safe", calibrated);
+    calibrationIndicator.setAttribute(
+      "aria-label",
+      calibrated ? "Bridge safely aligned" : "Bridge misaligned"
+    );
+  }
+
+  function adjustCalibration(amount) {
+    if (state.phase !== "running") return;
+
+    const lastSafeX = START_PLATFORM.x + START_PLATFORM.width - player.radius;
+    if (player.x > lastSafeX + 1) {
+      messageDisplay.textContent = "Return to the starting shelf before adjusting the micrometer.";
+      return;
+    }
+
+    const nextValue = Math.max(
+      CALIBRATION_MIN,
+      Math.min(CALIBRATION_MAX, state.calibration + amount)
+    );
+    state.calibration = nextValue;
+    updateCalibrationDisplay();
+    messageDisplay.textContent = `Calibration ${state.calibration.toFixed(1)} mm. Target: ${CALIBRATION_TARGET.toFixed(1)} mm.`;
+  }
+
+  function updateBridge(deltaSeconds) {
+    const wasCalibrated = isBridgeCalibrated();
+    const targetOffset = (state.calibration - CALIBRATION_TARGET) * BRIDGE_OFFSET_PER_UNIT;
+    const blend = 1 - Math.exp(-8 * deltaSeconds);
+    state.bridgeOffset += (targetOffset - state.bridgeOffset) * blend;
+    updateCalibrationDisplay();
+
+    const calibrated = isBridgeCalibrated();
+    if (calibrated !== wasCalibrated) {
+      messageDisplay.textContent = calibrated
+        ? "Bridge aligned! Roll right to cross to the destination."
+        : "Bridge alignment lost. Recalibrate before crossing.";
+    }
+  }
+
+  function canvasPoint(event) {
+    const bounds = canvas.getBoundingClientRect();
+    const scale = Math.min(bounds.width / WORLD_WIDTH, bounds.height / WORLD_HEIGHT);
+    const offsetX = (bounds.width - WORLD_WIDTH * scale) / 2;
+    const offsetY = (bounds.height - WORLD_HEIGHT * scale) / 2;
+
+    return {
+      x: (event.clientX - bounds.left - offsetX) / scale,
+      y: (event.clientY - bounds.top - offsetY) / scale
+    };
+  }
+
+  function dialAngleAt(event) {
+    const point = canvasPoint(event);
+    return Math.atan2(point.y - DIAL_CENTER.y, point.x - DIAL_CENTER.x);
   }
 
   function setInput(direction, source, pressed) {
@@ -251,6 +399,13 @@
     if (key === " " || key === "spacebar") {
       event.preventDefault();
       if (!event.repeat) player.jump();
+      return;
+    }
+
+    const calibrationAmount = calibrationKeys.get(key);
+    if (calibrationAmount !== undefined) {
+      event.preventDefault();
+      if (!event.repeat) adjustCalibration(calibrationAmount);
       return;
     }
 
@@ -313,9 +468,55 @@
   bindTouchControl(leftControl, "left");
   bindTouchControl(rightControl, "right");
 
+  calibrationMinusButton.addEventListener("click", () => {
+    adjustCalibration(-CALIBRATION_STEP);
+  });
+  calibrationPlusButton.addEventListener("click", () => {
+    adjustCalibration(CALIBRATION_STEP);
+  });
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (state.phase !== "running") return;
+
+    const point = canvasPoint(event);
+    const distanceX = point.x - DIAL_CENTER.x;
+    const distanceY = point.y - DIAL_CENTER.y;
+    if (distanceX * distanceX + distanceY * distanceY > DIAL_RADIUS * DIAL_RADIUS) return;
+
+    event.preventDefault();
+    state.dialPointerId = event.pointerId;
+    state.dialLastAngle = dialAngleAt(event);
+    if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== state.dialPointerId) return;
+
+    event.preventDefault();
+    const angle = dialAngleAt(event);
+    let angleDelta = angle - state.dialLastAngle;
+    if (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
+    if (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
+    state.dialLastAngle = angle;
+    adjustCalibration(angleDelta * (CALIBRATION_MAX - CALIBRATION_MIN) / (Math.PI * 2));
+  });
+
+  const stopDialDrag = (event) => {
+    if (event.pointerId !== state.dialPointerId) return;
+    state.dialPointerId = null;
+    state.dialLastAngle = null;
+  };
+  canvas.addEventListener("pointerup", stopDialDrag);
+  canvas.addEventListener("pointercancel", stopDialDrag);
+  canvas.addEventListener("lostpointercapture", stopDialDrag);
+
   window.addEventListener("keydown", handleKeyDown, { passive: false });
   window.addEventListener("keyup", handleKeyUp, { passive: false });
-  window.addEventListener("blur", releaseAllInputs);
+  window.addEventListener("blur", () => {
+    releaseAllInputs();
+    state.dialPointerId = null;
+    state.dialLastAngle = null;
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) releaseAllInputs();
   });
@@ -369,8 +570,9 @@
     drawKilnLights(time);
     drawTiledFloor();
     drawPlatforms();
-    drawMicrometerBridge();
-    drawTargetIndicator();
+    drawMicrometerBridge(time);
+    drawMicrometerAssembly();
+    drawTargetIndicator(isBridgeCalibrated());
     drawFloatingSparks();
 
     const vignette = context.createRadialGradient(450, 300, 180, 450, 300, 525);
@@ -615,7 +817,13 @@
       "STARTING SHELF",
       START_PLATFORM.height
     );
-    drawPlatform(586, 386, 236, "DESTINATION");
+    drawPlatform(
+      DESTINATION_PLATFORM.x,
+      DESTINATION_PLATFORM.y,
+      DESTINATION_PLATFORM.width,
+      "DESTINATION",
+      DESTINATION_PLATFORM.height
+    );
 
     context.fillStyle = "rgba(255, 190, 118, 0.16)";
     context.beginPath();
@@ -667,61 +875,201 @@
   }
 
   function drawMicrometerBridge(time) {
-    const left = { x: 353, y: 430 };
-    const right = { x: 558, y: 399 };
+    const start = { x: BRIDGE_START_X, y: bridgeSurfaceY(BRIDGE_START_X) };
+    const end = { x: BRIDGE_END_X, y: bridgeSurfaceY(BRIDGE_END_X) };
 
     context.save();
     context.lineCap = "round";
-    context.strokeStyle = "rgba(255, 157, 79, 0.18)";
-    context.lineWidth = 21;
+    context.lineJoin = "round";
+    context.shadowColor = "rgba(12, 6, 4, 0.7)";
+    context.shadowBlur = 12;
+    context.shadowOffsetY = 7;
+    context.strokeStyle = "#422219";
+    context.lineWidth = 19;
     context.beginPath();
-    context.moveTo(left.x, left.y);
-    context.lineTo(right.x, right.y);
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
     context.stroke();
-    const bridge = context.createLinearGradient(left.x, left.y, right.x, right.y);
-    bridge.addColorStop(0, "#54291e");
-    bridge.addColorStop(0.5, "#e29a58");
-    bridge.addColorStop(1, "#633020");
-    context.strokeStyle = bridge;
-    context.lineWidth = 12;
+    context.shadowBlur = 0;
+    context.shadowOffsetY = 0;
+
+    const glaze = context.createLinearGradient(start.x, start.y, end.x, end.y);
+    glaze.addColorStop(0, "#a85d3b");
+    glaze.addColorStop(0.48, "#e4a365");
+    glaze.addColorStop(1, "#a65334");
+    context.strokeStyle = glaze;
+    context.lineWidth = 13;
     context.beginPath();
-    context.moveTo(left.x, left.y);
-    context.lineTo(right.x, right.y);
-    context.stroke();
-    context.strokeStyle = "rgba(255, 224, 172, 0.9)";
-    context.lineWidth = 2;
-    context.beginPath();
-    context.moveTo(left.x + 5, left.y - 3);
-    context.lineTo(right.x - 5, right.y - 3);
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
     context.stroke();
 
-    const shimmerX = left.x + ((time / 1800) % 1) * (right.x - left.x);
-    const shimmerY = left.y + ((shimmerX - left.x) / (right.x - left.x)) * (right.y - left.y);
-    context.fillStyle = "#ffe8a6";
+    context.strokeStyle = "rgba(255, 229, 187, 0.9)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(start.x + 8, start.y - 3);
+    context.lineTo(end.x - 8, end.y - 3);
+    context.stroke();
+
+    for (let index = 1; index <= 5; index += 1) {
+      const progress = index / 6;
+      const x = start.x + (end.x - start.x) * progress;
+      const y = bridgeSurfaceY(x);
+      context.strokeStyle = "rgba(93, 43, 26, 0.58)";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x, y - 5);
+      context.lineTo(x - 3, y + 6);
+      context.stroke();
+    }
+
+    const shimmerProgress = (time / 1800) % 1;
+    const shimmerX = start.x + (end.x - start.x) * shimmerProgress;
+    const shimmerY = bridgeSurfaceY(shimmerX);
+    context.fillStyle = "#fff0bc";
     context.shadowColor = "#ffb94e";
-    context.shadowBlur = 11;
+    context.shadowBlur = 12;
     context.beginPath();
     context.arc(shimmerX, shimmerY - 2, 3, 0, Math.PI * 2);
     context.fill();
     context.restore();
 
-    drawMicrometerNode(left.x, left.y, 1, time);
-    drawMicrometerNode(right.x, right.y, 2, time);
+    const firstNodeX = start.x + (end.x - start.x) * 0.24;
+    const secondNodeX = start.x + (end.x - start.x) * 0.76;
+    drawMicrometerNode(firstNodeX, bridgeSurfaceY(firstNodeX), 1, time);
+    drawMicrometerNode(secondNodeX, bridgeSurfaceY(secondNodeX), 2, time);
   }
 
-  function drawTargetIndicator() {
-    const x = 781;
-    const y = 386;
+  function drawMicrometerAssembly() {
+    const x = DIAL_CENTER.x;
+    const y = DIAL_CENTER.y;
+    const valueRatio = (state.calibration - CALIBRATION_MIN) /
+      (CALIBRATION_MAX - CALIBRATION_MIN);
+
+    const stemY = bridgeSurfaceY(x) - 13;
+    const stem = context.createLinearGradient(x - 12, 0, x + 12, 0);
+    stem.addColorStop(0, "#593326");
+    stem.addColorStop(0.48, "#e5aa68");
+    stem.addColorStop(1, "#613727");
+    context.fillStyle = stem;
+    context.fillRect(x - 8, y + 45, 16, Math.max(0, stemY - (y + 45)));
+    context.fillStyle = "rgba(255, 224, 173, 0.72)";
+    context.fillRect(x - 2, y + 47, 3, Math.max(0, stemY - (y + 47)));
+
+    roundedRect(context, x - 70, y - 72, 140, 142, 17);
+    const housing = context.createLinearGradient(x - 70, y - 72, x + 70, y + 70);
+    housing.addColorStop(0, "#75503a");
+    housing.addColorStop(0.25, "#38261f");
+    housing.addColorStop(0.75, "#241914");
+    housing.addColorStop(1, "#936140");
+    context.fillStyle = housing;
+    context.fill();
+    context.strokeStyle = "rgba(255, 207, 142, 0.72)";
+    context.lineWidth = 2;
+    context.stroke();
+
+    context.font = "700 9px 'Segoe UI', sans-serif";
+    context.textAlign = "center";
+    context.fillStyle = "#f4ca8e";
+    context.fillText("MICROMETER", x, y - 59);
 
     context.save();
-    context.shadowColor = "#ffd067";
-    context.shadowBlur = 18;
-    context.strokeStyle = "#ffd679";
+    context.shadowColor = "rgba(0, 0, 0, 0.65)";
+    context.shadowBlur = 9;
+    const face = context.createRadialGradient(x - 14, y - 17, 3, x, y, DIAL_RADIUS);
+    face.addColorStop(0, "#583d2d");
+    face.addColorStop(0.72, "#30231d");
+    face.addColorStop(1, "#17110f");
+    context.fillStyle = face;
+    context.beginPath();
+    context.arc(x, y, DIAL_RADIUS, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+
+    context.strokeStyle = "#e9b86f";
     context.lineWidth = 3;
     context.beginPath();
-    context.arc(x, y, 17, 0, Math.PI * 2);
+    context.arc(x, y, DIAL_RADIUS - 1, 0, Math.PI * 2);
+    context.stroke();
+    context.strokeStyle = "rgba(255, 226, 175, 0.72)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.arc(x, y, DIAL_RADIUS - 6, 0, Math.PI * 2);
+    context.stroke();
+
+    for (let tick = 0; tick < 40; tick += 1) {
+      const angle = -Math.PI / 2 + (tick / 40) * Math.PI * 2;
+      const majorTick = tick % 5 === 0;
+      const innerRadius = majorTick ? 42 : 47;
+      context.strokeStyle = majorTick ? "#f5cc84" : "rgba(255, 230, 188, 0.68)";
+      context.lineWidth = majorTick ? 2 : 1;
+      context.beginPath();
+      context.moveTo(
+        x + Math.cos(angle) * innerRadius,
+        y + Math.sin(angle) * innerRadius
+      );
+      context.lineTo(
+        x + Math.cos(angle) * 51,
+        y + Math.sin(angle) * 51
+      );
+      context.stroke();
+    }
+
+    context.save();
+    context.translate(x, y);
+    context.rotate(-Math.PI / 2 + valueRatio * Math.PI * 2);
+    context.strokeStyle = "#ffcf71";
+    context.shadowColor = "#ffb34e";
+    context.shadowBlur = 8;
+    context.lineWidth = 3;
+    context.lineCap = "round";
+    context.beginPath();
+    context.moveTo(0, 4);
+    context.lineTo(0, -35);
+    context.stroke();
+    context.restore();
+
+    context.fillStyle = "#f8d68e";
+    context.beginPath();
+    context.arc(x, y, 6, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#35241c";
+    context.beginPath();
+    context.arc(x, y, 2, 0, Math.PI * 2);
+    context.fill();
+
+    roundedRect(context, x - 29, y + 13, 58, 24, 5);
+    context.fillStyle = "#1a1310";
+    context.fill();
+    context.strokeStyle = "rgba(237, 191, 121, 0.7)";
+    context.lineWidth = 1;
+    context.stroke();
+    context.font = "700 13px 'Segoe UI', sans-serif";
+    context.fillStyle = "#fff0c1";
+    context.textAlign = "center";
+    context.fillText(`${state.calibration.toFixed(1)} mm`, x, y + 29);
+
+    context.font = "700 8px 'Segoe UI', sans-serif";
+    context.fillStyle = "#e9bd7a";
+    context.fillText(`TARGET ${CALIBRATION_TARGET.toFixed(1)}`, x, y + 56);
+  }
+
+  function drawTargetIndicator(calibrated) {
+    const x = 781;
+    const y = DESTINATION_PLATFORM.y;
+    const signalColor = calibrated ? "#78e39a" : "#f16a5d";
+    const signalLabel = calibrated ? "BRIDGE SAFE" : "ALIGN BRIDGE";
+
+    context.save();
+    context.shadowColor = signalColor;
+    context.shadowBlur = 18;
+    context.strokeStyle = signalColor;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(x, y, 21, 0, Math.PI * 2);
     context.stroke();
     context.lineWidth = 2;
+    context.strokeStyle = "#ffd679";
     context.beginPath();
     context.arc(x, y, 8, 0, Math.PI * 2);
     context.stroke();
@@ -746,8 +1094,8 @@
     context.fill();
     context.font = "700 10px 'Segoe UI', sans-serif";
     context.textAlign = "center";
-    context.fillStyle = "#ffe5a7";
-    context.fillText("TARGET", x, y - 70);
+    context.fillStyle = signalColor;
+    context.fillText(signalLabel, x, y - 70);
   }
 
   function drawFloatingSparks(time) {
@@ -824,10 +1172,16 @@
     if (state.phase === "running") {
       state.elapsedSeconds += Math.max(0, deltaSeconds);
       timerDisplay.textContent = formatTime(state.elapsedSeconds);
+      updateBridge(deltaSeconds);
     }
 
     state.lastFrameTime = timestamp;
-    player.update(deltaSeconds);
+    player.update(deltaSeconds, isBridgeCalibrated());
+    if (!state.destinationReached && player.grounded &&
+        player.x >= DESTINATION_PLATFORM.x + DESTINATION_PLATFORM.width * 0.58) {
+      state.destinationReached = true;
+      messageDisplay.textContent = "Destination reached! The calibrated bridge held.";
+    }
     render(timestamp);
     window.requestAnimationFrame(animate);
   }
@@ -841,10 +1195,14 @@
     startButton.textContent = "In Progress";
     leftControl.disabled = false;
     rightControl.disabled = false;
+    calibrationMinusButton.disabled = false;
+    calibrationPlusButton.disabled = false;
     document.body.classList.add("is-playing");
-    messageDisplay.textContent = "The kiln is warming. The gameplay prototype is ready for its next stage.";
+    updateCalibrationDisplay();
+    messageDisplay.textContent = `Calibrate the bridge to ${CALIBRATION_TARGET.toFixed(1)} mm before crossing.`;
   });
 
+  updateCalibrationDisplay();
   if ("ResizeObserver" in window) {
     const canvasResizeObserver = new ResizeObserver(resizeCanvas);
     canvasResizeObserver.observe(canvas);

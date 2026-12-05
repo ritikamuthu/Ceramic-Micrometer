@@ -37,6 +37,18 @@
             <dt>Time</dt>
             <dd id="timer">00:00</dd>
           </div>
+          <div class="hud-item">
+            <dt>Calibration</dt>
+            <dd>
+              <span id="calibrationValue">2.0</span>
+              <span class="calibration-unit">mm</span>
+              <span
+                id="calibrationIndicator"
+                class="calibration-indicator"
+                aria-label="Bridge misaligned"
+              >●</span>
+            </dd>
+          </div>
         </dl>
 
         <div class="game-board">
@@ -48,6 +60,28 @@
           >
             Your browser does not support HTML canvas. Please use a modern browser.
           </canvas>
+          <div class="calibration-controls" aria-label="Micrometer adjustment controls">
+            <button
+              id="calibrationMinusButton"
+              class="calibration-control-button"
+              type="button"
+              aria-label="Decrease micrometer calibration"
+              aria-controls="gameCanvas"
+              disabled
+            >
+              <span aria-hidden="true">&minus;</span> MINUS
+            </button>
+            <button
+              id="calibrationPlusButton"
+              class="calibration-control-button"
+              type="button"
+              aria-label="Increase micrometer calibration"
+              aria-controls="gameCanvas"
+              disabled
+            >
+              <span aria-hidden="true">+</span> PLUS
+            </button>
+          </div>
           <div class="touch-controls" aria-label="Touch movement controls">
             <button
               id="moveLeftButton"
@@ -84,8 +118,10 @@
         <h2 id="instructionsTitle">Before you enter the kiln</h2>
         <p>
           Use <strong>Left / A</strong> and <strong>Right / D</strong> to roll
-          along the starting shelf. Press <strong>Space</strong> to jump while
-          jumping is enabled, or use the on-screen arrows on a touch device.
+          along the shelf. Adjust the micrometer with <strong>Q / E</strong>,
+          <strong>− / +</strong>, or drag its dial until the bridge indicator
+          turns green. On touch devices, use the on-screen LEFT / RIGHT and
+          PLUS / MINUS buttons. Use <strong>Space</strong> to jump when available.
         </p>
       </section>
     </main>
