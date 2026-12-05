@@ -9,6 +9,8 @@
   const HIGH_SCORE_STORAGE_KEY = "g0759CeramicMicrometerHighScore";
   const LEVEL_PROGRESS_STORAGE_KEY = "g0759CeramicMicrometerUnlockedLevel";
   const THERMAL_CRACK_PENALTY = 50;
+  const TIME_BONUS_POINTS_PER_SECOND = 2;
+  const MAX_PHYSICS_STEP_SECONDS = 1 / 60;
   const LEVEL_CONFIGS = {
     1: {
       number: 1,
@@ -53,7 +55,7 @@
           activationPeriodSeconds: 12,
           warningSeconds: 3,
           activeSeconds: 4.5,
-          activationOffsetSeconds: 5
+          activationOffsetSeconds: 9
         }
       ]
     }
@@ -928,6 +930,21 @@
       offset;
   }
 
+  function overlapsPlayerSweep(previousX, currentX, radius, left, right) {
+    return Math.max(previousX, currentX) + radius > left &&
+      Math.min(previousX, currentX) - radius < right;
+  }
+
+  function overlapsPlayerAtX(x, radius, left, right) {
+    return x + radius > left && x - radius < right;
+  }
+
+  function crossesSurface(previousBottom, currentBottom, verticalVelocity, surfaceY) {
+    return verticalVelocity >= 0 &&
+      previousBottom <= surfaceY &&
+      currentBottom >= surfaceY;
+  }
+
   function isBridgeCalibrated() {
     return Math.abs(state.calibration - CALIBRATION_TARGET) <= CALIBRATION_TOLERANCE &&
       Math.abs(state.bridgeOffset) <= CALIBRATION_TOLERANCE * BRIDGE_OFFSET_PER_UNIT + 0.25;
@@ -980,87 +997,138 @@
 
       this.fell = false;
       const wasGrounded = this.grounded;
-      const landingSpeed = Math.max(0, this.verticalVelocity);
+      const physicsStepCount = Math.max(
+        1,
+        Math.ceil(deltaSeconds / MAX_PHYSICS_STEP_SECONDS)
+      );
+      const physicsStep = deltaSeconds / physicsStepCount;
+      let landingSpeed = 0;
 
-      if (this.inputDirection !== 0) {
-        this.horizontalVelocity += this.inputDirection * this.acceleration * deltaSeconds;
-        this.horizontalVelocity = Math.max(
-          -this.maxSpeed,
-          Math.min(this.maxSpeed, this.horizontalVelocity)
-        );
-      } else {
-        const frictionStep = this.friction * deltaSeconds;
-        this.horizontalVelocity = Math.sign(this.horizontalVelocity) *
-          Math.max(0, Math.abs(this.horizontalVelocity) - frictionStep);
-      }
-
-      const previousX = this.x;
-      const previousBottom = this.y + this.radius;
-      this.verticalVelocity += this.gravity * deltaSeconds;
-      this.x += this.horizontalVelocity * deltaSeconds;
-      const minimumX = this.platform.x + this.radius;
-      const maximumX = bridgeCalibrated
-        ? this.destinationPlatform.x + this.destinationPlatform.width - this.radius
-        : this.platform.x + this.platform.width - this.radius;
-      if (this.x < minimumX || this.x > maximumX) {
-        this.x = Math.max(minimumX, Math.min(maximumX, this.x));
-        this.horizontalVelocity = 0;
-      }
-      this.y += this.verticalVelocity * deltaSeconds;
-
-      const platformRight = this.platform.x + this.platform.width;
-      const overlapsStartPlatform = this.x + this.radius > this.platform.x &&
-        this.x - this.radius < platformRight;
-      const wasOnStartPlatform = this.grounded &&
-        previousX + this.radius > this.platform.x &&
-        previousX - this.radius < platformRight &&
-        Math.abs(previousBottom - this.platform.y) <= 2;
-      let supportY = null;
-      const landedOn = (surfaceY) => this.verticalVelocity >= 0 &&
-        previousBottom <= surfaceY &&
-        this.y + this.radius >= surfaceY;
-
-      if (overlapsStartPlatform &&
-          (wasOnStartPlatform || landedOn(this.platform.y))) {
-        supportY = this.platform.y;
-      }
-
-      if (bridgeCalibrated) {
-        const overlapsBridge = this.x + this.radius > BRIDGE_START_X &&
-          this.x - this.radius < BRIDGE_END_X;
-        const previousBridgeY = bridgeSurfaceY(previousX);
-        const wasOnBridge = this.grounded &&
-          previousX + this.radius > BRIDGE_START_X &&
-          previousX - this.radius < BRIDGE_END_X &&
-          Math.abs(previousBottom - previousBridgeY) <= 2;
-        const currentBridgeY = bridgeSurfaceY(this.x);
-
-        if (overlapsBridge && (wasOnBridge || landedOn(currentBridgeY))) {
-          supportY = supportY === null ? currentBridgeY : Math.min(supportY, currentBridgeY);
+      for (let step = 0; step < physicsStepCount; step += 1) {
+        const wasGroundedAtStepStart = this.grounded;
+        if (this.inputDirection !== 0) {
+          this.horizontalVelocity +=
+            this.inputDirection * this.acceleration * physicsStep;
+          this.horizontalVelocity = Math.max(
+            -this.maxSpeed,
+            Math.min(this.maxSpeed, this.horizontalVelocity)
+          );
+        } else {
+          const frictionStep = this.friction * physicsStep;
+          this.horizontalVelocity = Math.sign(this.horizontalVelocity) *
+            Math.max(0, Math.abs(this.horizontalVelocity) - frictionStep);
         }
-      }
 
-      const destinationRight = this.destinationPlatform.x + this.destinationPlatform.width;
-      const overlapsDestination = this.x + this.radius > this.destinationPlatform.x &&
-        this.x - this.radius < destinationRight;
-      const wasOnDestination = this.grounded &&
-        previousX + this.radius > this.destinationPlatform.x &&
-        previousX - this.radius < destinationRight &&
-        Math.abs(previousBottom - this.destinationPlatform.y) <= 2;
+        const previousX = this.x;
+        const previousBottom = this.y + this.radius;
+        this.verticalVelocity += this.gravity * physicsStep;
+        this.x += this.horizontalVelocity * physicsStep;
+        const minimumX = this.platform.x + this.radius;
+        const maximumX = bridgeCalibrated
+          ? this.destinationPlatform.x + this.destinationPlatform.width - this.radius
+          : this.platform.x + this.platform.width - this.radius;
+        if (this.x < minimumX || this.x > maximumX) {
+          this.x = Math.max(minimumX, Math.min(maximumX, this.x));
+          this.horizontalVelocity = 0;
+        }
+        this.y += this.verticalVelocity * physicsStep;
 
-      if (overlapsDestination &&
-          (wasOnDestination || landedOn(this.destinationPlatform.y))) {
-        supportY = supportY === null
-          ? this.destinationPlatform.y
-          : Math.min(supportY, this.destinationPlatform.y);
-      }
+        let supportY = null;
+        const currentBottom = this.y + this.radius;
 
-      if (supportY !== null) {
-        this.y = supportY - this.radius;
-        this.verticalVelocity = 0;
-        this.grounded = true;
-      } else {
-        this.grounded = false;
+        const platformRight = this.platform.x + this.platform.width;
+        const wasOnStartPlatform = wasGroundedAtStepStart &&
+          overlapsPlayerAtX(
+            previousX,
+            this.radius,
+            this.platform.x,
+            platformRight
+          ) &&
+          Math.abs(previousBottom - this.platform.y) <= 2;
+        if (overlapsPlayerSweep(
+              previousX,
+              this.x,
+              this.radius,
+              this.platform.x,
+              platformRight
+            ) &&
+            (wasOnStartPlatform || crossesSurface(
+              previousBottom,
+              currentBottom,
+              this.verticalVelocity,
+              this.platform.y
+            ))) {
+          supportY = this.platform.y;
+        }
+
+        if (bridgeCalibrated &&
+            overlapsPlayerSweep(
+              previousX,
+              this.x,
+              this.radius,
+              BRIDGE_START_X,
+              BRIDGE_END_X
+            )) {
+          const previousBridgeY = bridgeSurfaceY(previousX);
+          const wasOnBridge = wasGroundedAtStepStart &&
+            overlapsPlayerAtX(
+              previousX,
+              this.radius,
+              BRIDGE_START_X,
+              BRIDGE_END_X
+            ) &&
+            Math.abs(previousBottom - previousBridgeY) <= 2;
+          const currentBridgeY = bridgeSurfaceY(this.x);
+          if (wasOnBridge || crossesSurface(
+            previousBottom,
+            currentBottom,
+            this.verticalVelocity,
+            currentBridgeY
+          )) {
+            supportY = supportY === null
+              ? currentBridgeY
+              : Math.min(supportY, currentBridgeY);
+          }
+        }
+
+        const destinationRight =
+          this.destinationPlatform.x + this.destinationPlatform.width;
+        const wasOnDestination = wasGroundedAtStepStart &&
+          overlapsPlayerAtX(
+            previousX,
+            this.radius,
+            this.destinationPlatform.x,
+            destinationRight
+          ) &&
+          Math.abs(previousBottom - this.destinationPlatform.y) <= 2;
+        if (overlapsPlayerSweep(
+              previousX,
+              this.x,
+              this.radius,
+              this.destinationPlatform.x,
+              destinationRight
+            ) &&
+            (wasOnDestination || crossesSurface(
+              previousBottom,
+              currentBottom,
+              this.verticalVelocity,
+              this.destinationPlatform.y
+            ))) {
+          supportY = supportY === null
+            ? this.destinationPlatform.y
+            : Math.min(supportY, this.destinationPlatform.y);
+        }
+
+        if (supportY !== null) {
+          if (!wasGroundedAtStepStart) {
+            landingSpeed = Math.max(landingSpeed, this.verticalVelocity);
+          }
+          this.y = supportY - this.radius;
+          this.verticalVelocity = 0;
+          this.grounded = true;
+        } else {
+          this.grounded = false;
+        }
       }
 
       this.fell = this.y >= WORLD_HEIGHT - 60;
@@ -1724,7 +1792,8 @@
     awardLevelPoints("completion", activeLevel.number === 1 ? 50 : 150);
     awardLevelPoints(
       "time",
-      Math.floor(Math.max(0, state.timeRemaining)) * 5
+      Math.floor(Math.max(0, state.timeRemaining)) *
+        TIME_BONUS_POINTS_PER_SECOND
     );
     document.body.classList.remove("is-paused");
     releaseAllInputs();
