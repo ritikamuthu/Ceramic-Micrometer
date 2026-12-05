@@ -64,6 +64,11 @@
   const tutorialLevelTwo = document.getElementById("tutorialLevelTwo");
   const leftControl = document.getElementById("moveLeftButton");
   const rightControl = document.getElementById("moveRightButton");
+  const mobileCalibrationMinusButton =
+    document.getElementById("mobileCalibrationMinusButton");
+  const mobileCalibrationPlusButton =
+    document.getElementById("mobileCalibrationPlusButton");
+  const mobilePauseGameButton = document.getElementById("mobilePauseGameButton");
   const calibrationValueDisplay = document.getElementById("calibrationValue");
   const calibrationTargetDisplay = document.getElementById("calibrationTargetValue");
   const calibrationIndicator = document.getElementById("calibrationIndicator");
@@ -99,6 +104,8 @@
       !timerDisplay || !timerHudItem || !timerWarningDisplay ||
       !pauseGameButton || !messageDisplay || !tutorialTitle ||
       !tutorialLevelOne || !tutorialLevelTwo || !leftControl || !rightControl ||
+      !mobileCalibrationMinusButton || !mobileCalibrationPlusButton ||
+      !mobilePauseGameButton ||
       !calibrationValueDisplay || !calibrationTargetDisplay ||
       !calibrationIndicator || !calibrationStatusDisplay ||
       !calibrationMinusButton ||
@@ -459,6 +466,7 @@
     left: new Set(),
     right: new Set()
   };
+  const mobileTouchReleasers = [];
   const keyboardDirections = new Map([
     ["arrowleft", "left"],
     ["a", "left"],
@@ -600,14 +608,18 @@
     rightControl.disabled = !enabled;
     calibrationMinusButton.disabled = !enabled;
     calibrationPlusButton.disabled = !enabled;
+    mobileCalibrationMinusButton.disabled = !enabled;
+    mobileCalibrationPlusButton.disabled = !enabled;
   }
 
   function setPauseButtonState(enabled) {
     const paused = state.phase === "paused";
-    pauseGameButton.disabled = !enabled;
-    pauseGameButton.textContent = paused ? "Resume" : "Pause";
-    pauseGameButton.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
-    pauseGameButton.setAttribute("aria-pressed", String(paused));
+    [pauseGameButton, mobilePauseGameButton].forEach((button) => {
+      button.disabled = !enabled;
+      button.textContent = paused ? "Resume" : "Pause";
+      button.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
+      button.setAttribute("aria-pressed", String(paused));
+    });
   }
 
   function togglePause() {
@@ -852,12 +864,17 @@
     } else {
       inputs[direction].delete(source);
     }
+    const control = direction === "left" ? leftControl : rightControl;
+    control.classList.toggle("is-pressed", inputs[direction].size > 0);
     refreshMovementInput();
   }
 
   function releaseAllInputs() {
     inputs.left.clear();
     inputs.right.clear();
+    leftControl.classList.remove("is-pressed");
+    rightControl.classList.remove("is-pressed");
+    mobileTouchReleasers.forEach((release) => release());
     refreshMovementInput();
   }
 
@@ -944,6 +961,63 @@
 
   bindTouchControl(leftControl, "left");
   bindTouchControl(rightControl, "right");
+
+  function bindMobileTapControl(button, action, isAvailable) {
+    const activeTouchIds = new Set();
+    let lastTouchStart = Number.NEGATIVE_INFINITY;
+
+    button.addEventListener("touchstart", (event) => {
+      event.preventDefault();
+      lastTouchStart = performance.now();
+      for (const touch of event.changedTouches) {
+        if (!isAvailable()) break;
+        if (activeTouchIds.has(touch.identifier)) continue;
+        activeTouchIds.add(touch.identifier);
+        action();
+        button.classList.add("is-pressed");
+      }
+    }, { passive: false });
+
+    const finishTouches = (event) => {
+      event.preventDefault();
+      for (const touch of event.changedTouches) {
+        activeTouchIds.delete(touch.identifier);
+      }
+      button.classList.toggle("is-pressed", activeTouchIds.size > 0);
+    };
+
+    button.addEventListener("touchend", finishTouches, { passive: false });
+    button.addEventListener("touchcancel", finishTouches, { passive: false });
+    button.addEventListener("touchmove", (event) => event.preventDefault(), {
+      passive: false
+    });
+    button.addEventListener("click", (event) => {
+      if (event.detail !== 0 && performance.now() - lastTouchStart < 800) return;
+      if (!isAvailable()) return;
+      action();
+    });
+
+    mobileTouchReleasers.push(() => {
+      activeTouchIds.clear();
+      button.classList.remove("is-pressed");
+    });
+  }
+
+  bindMobileTapControl(
+    mobileCalibrationMinusButton,
+    () => adjustCalibration(-CALIBRATION_STEP),
+    () => state.phase === "running"
+  );
+  bindMobileTapControl(
+    mobileCalibrationPlusButton,
+    () => adjustCalibration(CALIBRATION_STEP),
+    () => state.phase === "running"
+  );
+  bindMobileTapControl(
+    mobilePauseGameButton,
+    togglePause,
+    () => state.phase === "running" || state.phase === "paused"
+  );
 
   calibrationMinusButton.addEventListener("click", () => {
     adjustCalibration(-CALIBRATION_STEP);
@@ -1724,7 +1798,8 @@
 
   function drawFloatingSparks(time) {
     const advanced = activeLevel.number === 2;
-    for (let index = 0; index < 24; index += 1) {
+    const sparkCount = Math.min(24, Math.max(12, Math.floor(canvas.width / 40)));
+    for (let index = 0; index < sparkCount; index += 1) {
       const seed = index * 73.7;
       const x = 145 + ((seed * 1.73) % 610);
       const travel = (time * (0.012 + (index % 4) * 0.004) + seed * 2.1) % 430;
@@ -1773,7 +1848,10 @@
 
   function resizeCanvas() {
     const bounds = canvas.getBoundingClientRect();
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const mobileDisplay = window.matchMedia(
+      "(max-width: 760px), (pointer: coarse) and (hover: none)"
+    ).matches;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, mobileDisplay ? 1.5 : 2);
     const pixelWidth = Math.max(1, Math.round(bounds.width * pixelRatio));
     const pixelHeight = Math.max(1, Math.round(bounds.height * pixelRatio));
 
@@ -1905,8 +1983,9 @@
   if ("ResizeObserver" in window) {
     const canvasResizeObserver = new ResizeObserver(resizeCanvas);
     canvasResizeObserver.observe(canvas);
+  } else {
+    window.addEventListener("resize", resizeCanvas);
   }
-  window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
   window.requestAnimationFrame(animate);
 })();

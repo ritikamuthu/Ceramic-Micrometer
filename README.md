@@ -36,6 +36,11 @@ second. A thermal crack costs 50 points; the score never drops below zero.
 Scores carry from Level 1 into Level 2, and the highest score is saved in
 browser local storage.
 
+On phones and tablets, a dedicated touch panel provides large movement,
+calibration, and pause controls. It adapts to portrait and landscape layouts
+and respects safe-area insets; keyboard and dial controls remain available on
+desktop.
+
 ## Technologies
 
 - HTML5

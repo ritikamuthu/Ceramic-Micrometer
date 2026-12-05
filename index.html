@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta
       name="description"
       content="A kiln-inspired 2D browser game prototype about careful ceramic measurement."
@@ -131,28 +131,6 @@
               <span aria-hidden="true">+</span> PLUS
             </button>
           </div>
-          <div class="touch-controls" aria-label="Touch movement controls">
-            <button
-              id="moveLeftButton"
-              class="touch-control-button"
-              type="button"
-              aria-label="Move marble left"
-              aria-controls="gameCanvas"
-              disabled
-            >
-              <span aria-hidden="true">&larr;</span> LEFT
-            </button>
-            <button
-              id="moveRightButton"
-              class="touch-control-button"
-              type="button"
-              aria-label="Move marble right"
-              aria-controls="gameCanvas"
-              disabled
-            >
-              RIGHT <span aria-hidden="true">&rarr;</span>
-            </button>
-          </div>
           <div
             id="completionScreen"
             class="completion-screen"
@@ -198,6 +176,57 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="mobile-control-panel" role="group" aria-label="Mobile game controls">
+          <button
+            id="moveLeftButton"
+            class="mobile-control-button movement-control-button"
+            type="button"
+            aria-label="Move marble left"
+            aria-controls="gameCanvas"
+            disabled
+          >
+            <span aria-hidden="true">&larr;</span> LEFT
+          </button>
+          <button
+            id="moveRightButton"
+            class="mobile-control-button movement-control-button"
+            type="button"
+            aria-label="Move marble right"
+            aria-controls="gameCanvas"
+            disabled
+          >
+            RIGHT <span aria-hidden="true">&rarr;</span>
+          </button>
+          <button
+            id="mobileCalibrationMinusButton"
+            class="mobile-control-button calibration-control-button"
+            type="button"
+            aria-label="Decrease micrometer calibration"
+            aria-controls="gameCanvas"
+            disabled
+          >
+            <span aria-hidden="true">&minus;</span> MINUS
+          </button>
+          <button
+            id="mobileCalibrationPlusButton"
+            class="mobile-control-button calibration-control-button"
+            type="button"
+            aria-label="Increase micrometer calibration"
+            aria-controls="gameCanvas"
+            disabled
+          >
+            <span aria-hidden="true">+</span> PLUS
+          </button>
+          <button
+            id="mobilePauseGameButton"
+            class="mobile-control-button mobile-pause-button"
+            type="button"
+            aria-label="Pause game"
+            aria-pressed="false"
+            disabled
+          >PAUSE</button>
         </div>
 
         <p id="gameMessage" class="game-message" role="status" aria-live="polite">
