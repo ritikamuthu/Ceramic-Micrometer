@@ -29,9 +29,12 @@
             <dt>Level</dt>
             <dd id="currentLevel">LEVEL 1</dd>
           </div>
-          <div class="hud-item">
+          <div class="hud-item score-hud-item">
             <dt>Score</dt>
-            <dd id="score">0</dd>
+            <dd>
+              <span id="score" aria-live="polite">0</span>
+              <span id="scoreNotification" class="score-notification" aria-live="polite" hidden></span>
+            </dd>
           </div>
           <div class="hud-item">
             <dt>Highest</dt>
@@ -57,6 +60,7 @@
               <small class="calibration-target">
                 Target: <span id="calibrationTargetValue">7.5</span> mm
               </small>
+              <small id="calibrationStatus" class="calibration-status">BRIDGE MISALIGNED</small>
             </dd>
           </div>
           <div class="hud-item progress-hud-item">
@@ -88,7 +92,7 @@
           <button id="startGameButton" type="button">Start Game</button>
         </div>
 
-        <div class="game-board">
+        <div id="gameBoard" class="game-board">
           <canvas
             id="gameCanvas"
             width="900"
@@ -163,6 +167,7 @@
               <p id="completionDescription">The bridge held. You made it safely to the destination.</p>
               <p class="completion-time">Time: <span id="completionTime">00:00</span></p>
               <p class="completion-score">Total score: <span id="completionScore">0</span></p>
+              <p id="completionPointsEarned" class="completion-points-earned" hidden></p>
               <dl class="completion-score-breakdown">
                 <div>
                   <dt>Calibration bonus</dt>

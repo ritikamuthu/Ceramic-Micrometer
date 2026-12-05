@@ -7,7 +7,9 @@ Canvas scene features tiled kiln chambers, pottery, glowing lights, an
 adjustable micrometer bridge, and a glossy ceramic marble.
 
 The HUD shows the countdown in MM:SS, warns at 20 seconds, and intensifies its
-visual warning at 10 seconds.
+visual warning at 10 seconds. It also shows calibration status and animated
+score changes. A correctly calibrated bridge glows green, while level starts
+and success or failure screens use brief transition effects.
 
 ### Level 1
 

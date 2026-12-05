@@ -49,9 +49,11 @@
   const DIAL_CENTER = { x: 450, y: 250 };
   const DIAL_RADIUS = 58;
   const canvas = document.getElementById("gameCanvas");
+  const gameBoard = document.getElementById("gameBoard");
   const startButton = document.getElementById("startGameButton");
   const levelDisplay = document.getElementById("currentLevel");
   const scoreDisplay = document.getElementById("score");
+  const scoreNotificationDisplay = document.getElementById("scoreNotification");
   const highScoreDisplay = document.getElementById("highScore");
   const timerDisplay = document.getElementById("timer");
   const timerHudItem = document.getElementById("timerHudItem");
@@ -65,6 +67,7 @@
   const calibrationValueDisplay = document.getElementById("calibrationValue");
   const calibrationTargetDisplay = document.getElementById("calibrationTargetValue");
   const calibrationIndicator = document.getElementById("calibrationIndicator");
+  const calibrationStatusDisplay = document.getElementById("calibrationStatus");
   const calibrationMinusButton = document.getElementById("calibrationMinusButton");
   const calibrationPlusButton = document.getElementById("calibrationPlusButton");
   const levelProgressDisplay = document.getElementById("levelProgress");
@@ -75,6 +78,8 @@
   const completionDescription = document.getElementById("completionDescription");
   const completionTimeDisplay = document.getElementById("completionTime");
   const completionScoreDisplay = document.getElementById("completionScore");
+  const completionPointsEarnedDisplay =
+    document.getElementById("completionPointsEarned");
   const completionHighScoreDisplay = document.getElementById("completionHighScore");
   const completionCalibrationBonusDisplay =
     document.getElementById("completionCalibrationBonus");
@@ -88,17 +93,20 @@
   const restartLevelButton = document.getElementById("restartLevelButton");
   const pauseGameButton = document.getElementById("pauseGameButton");
 
-  if (!canvas || !startButton || !levelDisplay || !scoreDisplay ||
+  if (!canvas || !gameBoard || !startButton || !levelDisplay || !scoreDisplay ||
+      !scoreNotificationDisplay ||
       !highScoreDisplay ||
       !timerDisplay || !timerHudItem || !timerWarningDisplay ||
       !pauseGameButton || !messageDisplay || !tutorialTitle ||
       !tutorialLevelOne || !tutorialLevelTwo || !leftControl || !rightControl ||
       !calibrationValueDisplay || !calibrationTargetDisplay ||
-      !calibrationIndicator || !calibrationMinusButton ||
+      !calibrationIndicator || !calibrationStatusDisplay ||
+      !calibrationMinusButton ||
       !calibrationPlusButton || !levelProgressDisplay ||
       !levelProgressValueDisplay || !completionScreen ||
       !completionEyebrow || !completionTitle || !completionDescription ||
       !completionTimeDisplay || !completionScoreDisplay ||
+      !completionPointsEarnedDisplay ||
       !completionHighScoreDisplay || !completionCalibrationBonusDisplay ||
       !completionCrossingBonusDisplay || !completionLevelBonusDisplay ||
       !completionTimeBonusDisplay || !completionPenaltyDisplay ||
@@ -155,12 +163,33 @@
     scoreDisplay.classList.add(isPenalty ? "score-loss" : "score-pop");
   }
 
-  function applyScoreChange(points) {
+  function showScoreNotification(points, category) {
+    if (points === 0) return;
+
+    const categoryLabels = {
+      calibration: "CALIBRATION",
+      crossing: "CROSSING",
+      completion: "LEVEL BONUS",
+      time: "TIME BONUS",
+      penalty: "THERMAL CRACK"
+    };
+    const pointsLabel = points > 0 ? `+${points}` : String(points);
+    scoreNotificationDisplay.textContent =
+      `${pointsLabel} ${categoryLabels[category] || "POINTS"}`;
+    scoreNotificationDisplay.hidden = false;
+    scoreNotificationDisplay.classList.remove("is-visible", "is-penalty");
+    void scoreNotificationDisplay.offsetWidth;
+    scoreNotificationDisplay.classList.add("is-visible");
+    if (points < 0) scoreNotificationDisplay.classList.add("is-penalty");
+  }
+
+  function applyScoreChange(points, category) {
     const previousScore = state.score;
     state.score = Math.max(0, state.score + points);
     if (state.score === previousScore) return;
 
     scoreDisplay.textContent = String(state.score);
+    showScoreNotification(state.score - previousScore, category);
     if (state.score > state.highScore) {
       state.highScore = state.score;
       window.localStorage.setItem(HIGH_SCORE_STORAGE_KEY, String(state.highScore));
@@ -173,13 +202,13 @@
     if (state.levelAwards[category] !== null) return false;
 
     state.levelAwards[category] = points;
-    if (points > 0) applyScoreChange(points);
+    if (points > 0) applyScoreChange(points, category);
     return true;
   }
 
   function penalizeScore(points) {
     state.levelAwards.penalty += points;
-    applyScoreChange(-points);
+    applyScoreChange(-points, "penalty");
   }
 
   function bridgeSurfaceY(x, offset = state.bridgeOffset) {
@@ -456,6 +485,14 @@
     calibrationTargetDisplay.textContent = CALIBRATION_TARGET.toFixed(1);
     const calibrated = isBridgeCalibrated();
     calibrationIndicator.classList.toggle("is-safe", calibrated);
+    calibrationIndicator.classList.toggle(
+      "is-warning",
+      activeLevel.number === 2 && !calibrated
+    );
+    calibrationStatusDisplay.textContent = calibrated
+      ? "BRIDGE CALIBRATED!"
+      : "BRIDGE MISALIGNED";
+    calibrationStatusDisplay.classList.toggle("is-safe", calibrated);
     calibrationIndicator.setAttribute(
       "aria-label",
       calibrated ? "Bridge safely aligned" : "Bridge misaligned"
@@ -518,7 +555,7 @@
     if (calibrated !== wasCalibrated) {
       if (calibrated) awardLevelPoints("calibration", 100);
       messageDisplay.textContent = calibrated
-        ? "Bridge aligned! Roll right to cross to the destination."
+        ? "BRIDGE CALIBRATED! Roll right to cross to the destination."
         : "Bridge alignment lost. Recalibrate before crossing.";
     }
   }
@@ -599,6 +636,11 @@
     completionTimeDisplay.textContent = formatTime(state.elapsedSeconds);
     completionScoreDisplay.textContent = String(state.score);
     completionHighScoreDisplay.textContent = String(state.highScore);
+    const levelPointsEarned = ["calibration", "crossing", "completion", "time"]
+      .reduce((total, category) => total + (state.levelAwards[category] || 0), 0);
+    completionPointsEarnedDisplay.textContent =
+      `+${levelPointsEarned} points earned this level`;
+    completionPointsEarnedDisplay.hidden = state.phase !== "completed";
     completionCalibrationBonusDisplay.textContent =
       String(state.levelAwards.calibration || 0);
     completionCrossingBonusDisplay.textContent =
@@ -612,6 +654,7 @@
     restartLevelButton.hidden = false;
     restartLevelButton.textContent = options.restartLabel;
     completionScreen.classList.toggle("is-failed", state.phase === "failed");
+    completionScreen.classList.toggle("is-success", state.phase === "completed");
     completionScreen.hidden = false;
     messageDisplay.textContent = title;
     updateLevelProgress();
@@ -705,6 +748,7 @@
     BRIDGE_OFFSET_PER_UNIT = activeLevel.bridgeOffsetPerUnit;
     state.phase = "ready";
     state.levelNumber = activeLevel.number;
+    document.body.classList.toggle("is-level-two", activeLevel.number === 2);
     state.elapsedSeconds = 0;
     state.timeRemaining = activeLevel.timeLimit;
     state.timerWarning = null;
@@ -725,13 +769,16 @@
     releaseAllInputs();
     levelDisplay.textContent = `LEVEL ${activeLevel.number}`;
     scoreDisplay.textContent = String(state.score);
+    scoreNotificationDisplay.hidden = true;
+    scoreNotificationDisplay.classList.remove("is-visible", "is-penalty");
     updateTimerDisplay();
     startButton.disabled = false;
     startButton.textContent = "Start Game";
     setGameplayControlsEnabled(false);
     setPauseButtonState(false);
     completionScreen.hidden = true;
-    completionScreen.classList.remove("is-failed");
+    completionScreen.classList.remove("is-failed", "is-success");
+    completionPointsEarnedDisplay.hidden = true;
     continueLevelButton.hidden = true;
     playAgainButton.hidden = true;
     restartLevelButton.hidden = false;
@@ -750,6 +797,7 @@
     tutorialLevelOne.hidden = activeLevel.number !== 1;
     tutorialLevelTwo.hidden = activeLevel.number !== 2;
     document.body.classList.remove("is-playing", "is-paused");
+    gameBoard.classList.remove("is-level-entering");
     messageDisplay.textContent = activeLevel.number === 1
       ? "Welcome! Press Start Game to begin Level 1."
       : "Level 2 ready. Press Start Game when you are ready.";
@@ -771,6 +819,9 @@
     setGameplayControlsEnabled(true);
     setPauseButtonState(true);
     document.body.classList.add("is-playing");
+    gameBoard.classList.remove("is-level-entering");
+    void gameBoard.offsetWidth;
+    gameBoard.classList.add("is-level-entering");
     window.scrollTo(0, 0);
     updateCalibrationDisplay();
     messageDisplay.textContent = activeLevel.number === 1
@@ -1002,12 +1053,12 @@
     drawPlatforms();
     drawMicrometerBridge(time);
     drawMicrometerAssembly();
-    drawTargetIndicator(isBridgeCalibrated());
+    drawTargetIndicator(isBridgeCalibrated(), time);
     if (advanced) {
       drawThermalCracks();
       drawDriftingFog(time);
     }
-    drawFloatingSparks();
+    drawFloatingSparks(time);
 
     const vignette = context.createRadialGradient(450, 300, 180, 450, 300, 525);
     vignette.addColorStop(0, "rgba(12, 8, 7, 0)");
@@ -1144,10 +1195,10 @@
     context.restore();
   }
 
-  function drawKilnLight(x, y, time, phase) {
+  function drawKilnLight(x, y, time, phase, intensity) {
     const pulse = 0.78 + (Math.sin(time / 650 + phase) + 1) * 0.11;
     const halo = context.createRadialGradient(x, y + 22, 2, x, y + 22, 82);
-    halo.addColorStop(0, `rgba(255, 172, 81, ${0.25 * pulse})`);
+    halo.addColorStop(0, `rgba(255, 172, 81, ${0.25 * pulse * intensity})`);
     halo.addColorStop(1, "rgba(255, 122, 48, 0)");
     context.fillStyle = halo;
     context.fillRect(x - 86, y - 54, 172, 175);
@@ -1158,8 +1209,9 @@
     context.fillStyle = "#96603a";
     context.fillRect(x - 20, y - 14, 40, 4);
     context.shadowColor = "#ff9b43";
-    context.shadowBlur = 22 * pulse;
-    context.fillStyle = `rgba(255, ${177 + Math.round(28 * pulse)}, 91, ${pulse})`;
+    context.shadowBlur = 22 * pulse * intensity;
+    context.fillStyle =
+      `rgba(255, ${177 + Math.round(28 * pulse)}, 91, ${Math.min(1, pulse * intensity)})`;
     context.beginPath();
     context.arc(x, y + 7, 8, 0, Math.PI * 2);
     context.fill();
@@ -1172,8 +1224,9 @@
   }
 
   function drawKilnLights(time) {
-    drawKilnLight(177, 115, time, 0);
-    drawKilnLight(723, 115, time, 1.8);
+    const intensity = activeLevel.number === 2 ? 1.32 : 1;
+    drawKilnLight(177, 115, time, 0, intensity);
+    drawKilnLight(723, 115, time, 1.8, intensity);
   }
 
   function drawTiledFloor() {
@@ -1332,6 +1385,7 @@
   function drawMicrometerBridge(time) {
     const start = { x: BRIDGE_START_X, y: bridgeSurfaceY(BRIDGE_START_X) };
     const end = { x: BRIDGE_END_X, y: bridgeSurfaceY(BRIDGE_END_X) };
+    const calibrated = isBridgeCalibrated();
 
     context.save();
     context.lineCap = "round";
@@ -1345,6 +1399,23 @@
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
     context.stroke();
+    if (calibrated) {
+      context.save();
+      context.globalAlpha = 0.7 + (Math.sin(time / 260) + 1) * 0.12;
+      context.shadowColor = "#70f19a";
+      context.shadowBlur = activeLevel.number === 2 ? 28 : 20;
+      context.strokeStyle = "#70f19a";
+      context.lineWidth = 27;
+      context.beginPath();
+      context.moveTo(start.x, start.y);
+      context.lineTo(end.x, end.y);
+      context.stroke();
+      context.shadowBlur = 0;
+      context.globalAlpha = 0.7;
+      context.lineWidth = 17;
+      context.stroke();
+      context.restore();
+    }
     context.shadowBlur = 0;
     context.shadowOffsetY = 0;
 
@@ -1365,6 +1436,14 @@
     context.moveTo(start.x + 8, start.y - 3);
     context.lineTo(end.x - 8, end.y - 3);
     context.stroke();
+    if (calibrated) {
+      context.strokeStyle = "rgba(224, 255, 225, 0.9)";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(start.x + 10, start.y - 2);
+      context.lineTo(end.x - 10, end.y - 2);
+      context.stroke();
+    }
 
     for (let index = 1; index <= 5; index += 1) {
       const progress = index / 6;
@@ -1509,35 +1588,38 @@
     context.fillText(`TARGET ${CALIBRATION_TARGET.toFixed(1)}`, x, y + 56);
   }
 
-  function drawTargetIndicator(calibrated) {
+  function drawTargetIndicator(calibrated, time) {
     const x = DESTINATION_PLATFORM.x + DESTINATION_PLATFORM.width * 0.83;
     const y = DESTINATION_PLATFORM.y;
     const signalColor = calibrated ? "#78e39a" : "#f16a5d";
-    const signalLabel = calibrated ? "BRIDGE SAFE" : "ALIGN BRIDGE";
+    const signalLabel = calibrated ? "BRIDGE CALIBRATED!" : "ALIGN BRIDGE";
+    const pulse = 0.82 + (Math.sin(time / 240) + 1) * 0.09;
+    const indicatorRadius = calibrated ? 20 + (Math.sin(time / 240) + 1) : 21;
 
     context.save();
+    context.globalAlpha = calibrated ? pulse : 0.85 + (pulse - 0.82) * 0.7;
     context.shadowColor = signalColor;
-    context.shadowBlur = 18;
+    context.shadowBlur = calibrated && activeLevel.number === 2 ? 27 : 18;
     context.strokeStyle = signalColor;
     context.lineWidth = 3;
     context.beginPath();
-    context.arc(x, y, 21, 0, Math.PI * 2);
+    context.arc(x, y, indicatorRadius, 0, Math.PI * 2);
     context.stroke();
     context.lineWidth = 2;
     context.strokeStyle = "#ffd679";
     context.beginPath();
     context.arc(x, y, 8, 0, Math.PI * 2);
     context.stroke();
-    context.fillStyle = "#fff0bd";
+    context.fillStyle = calibrated ? signalColor : "#fff0bd";
     context.beginPath();
-    context.arc(x, y, 3, 0, Math.PI * 2);
+    context.arc(x, y, calibrated ? 4 : 3, 0, Math.PI * 2);
     context.fill();
     context.restore();
 
     context.strokeStyle = "rgba(255, 219, 126, 0.9)";
     context.lineWidth = 3;
     context.beginPath();
-    context.moveTo(x, y - 22);
+    context.moveTo(x, y - indicatorRadius - 2);
     context.lineTo(x, y - 61);
     context.stroke();
     context.fillStyle = "#ffd16c";
@@ -1547,7 +1629,7 @@
     context.lineTo(x + 2, y - 43);
     context.closePath();
     context.fill();
-    context.font = "700 10px 'Segoe UI', sans-serif";
+    context.font = calibrated ? "800 8px 'Segoe UI', sans-serif" : "700 10px 'Segoe UI', sans-serif";
     context.textAlign = "center";
     context.fillStyle = signalColor;
     context.fillText(signalLabel, x, y - 70);
@@ -1641,13 +1723,15 @@
   }
 
   function drawFloatingSparks(time) {
+    const advanced = activeLevel.number === 2;
     for (let index = 0; index < 24; index += 1) {
       const seed = index * 73.7;
       const x = 145 + ((seed * 1.73) % 610);
       const travel = (time * (0.012 + (index % 4) * 0.004) + seed * 2.1) % 430;
       const y = 477 - travel;
-      const flicker = 0.2 + (Math.sin(time / 290 + seed) + 1) * 0.3;
-      const radius = 1 + (index % 3) * 0.45;
+      const flicker = (0.2 + (Math.sin(time / 290 + seed) + 1) * 0.3) *
+        (advanced ? 1 : 0.68);
+      const radius = (1 + (index % 3) * 0.45) * (advanced ? 1.1 : 0.9);
       context.fillStyle = `rgba(255, ${164 + (index % 3) * 24}, 86, ${flicker})`;
       context.beginPath();
       context.arc(x, y, radius, 0, Math.PI * 2);
@@ -1788,6 +1872,17 @@
 
   startButton.addEventListener("click", () => {
     if (state.phase === "ready") startLevel(state.levelNumber, { newGame: true });
+  });
+
+  gameBoard.addEventListener("animationend", (event) => {
+    if (event.target === gameBoard && event.animationName === "kiln-level-enter") {
+      gameBoard.classList.remove("is-level-entering");
+    }
+  });
+  scoreNotificationDisplay.addEventListener("animationend", (event) => {
+    if (event.animationName !== "score-notification") return;
+    scoreNotificationDisplay.hidden = true;
+    scoreNotificationDisplay.classList.remove("is-visible", "is-penalty");
   });
 
   pauseGameButton.addEventListener("click", togglePause);

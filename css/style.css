@@ -160,6 +160,53 @@ h1 {
   font-weight: 750;
 }
 
+.score-hud-item dd {
+  min-height: 2.5rem;
+}
+
+#score {
+  display: inline-block;
+}
+
+.score-notification {
+  display: block;
+  min-height: 0.8rem;
+  margin-top: 0.12rem;
+  color: #a7efae;
+  font-size: 0.58rem;
+  font-weight: 850;
+  letter-spacing: 0.035em;
+  line-height: 1.15;
+}
+
+.score-notification[hidden] {
+  display: none;
+}
+
+.score-notification.is-visible {
+  animation: score-notification 1.2s ease-out both;
+}
+
+.score-notification.is-penalty {
+  color: #ff9a79;
+}
+
+@keyframes score-notification {
+  0% {
+    opacity: 0;
+    transform: translateY(5px) scale(0.94);
+  }
+  18%,
+  72% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
 .calibration-unit {
   color: #d3b68f;
   font-size: 0.8em;
@@ -176,12 +223,42 @@ h1 {
   color: #74dc91;
 }
 
+.calibration-indicator.is-warning {
+  animation: calibration-warning 850ms ease-in-out infinite alternate;
+}
+
+@keyframes calibration-warning {
+  to {
+    color: #ff4f45;
+    text-shadow: 0 0 13px rgb(255 67 50 / 85%);
+  }
+}
+
 .calibration-target {
   display: block;
   margin-top: 0.2rem;
   color: #d3b68f;
   font-size: 0.68em;
   font-weight: 600;
+}
+
+.calibration-status {
+  display: block;
+  margin-top: 0.18rem;
+  color: #e88770;
+  font-size: 0.58em;
+  font-weight: 850;
+  letter-spacing: 0.035em;
+}
+
+.calibration-status.is-safe {
+  color: #8df0a2;
+  text-shadow: 0 0 9px rgb(116 220 145 / 48%);
+}
+
+.is-level-two .calibration-status:not(.is-safe) {
+  color: #ff7664;
+  text-shadow: 0 0 7px rgb(255 76 57 / 42%);
 }
 
 .progress-readout {
@@ -236,6 +313,28 @@ h1 {
     0 0 0 4px rgb(196 108 71 / 12%),
     0 0 28px rgb(196 80 46 / 22%),
     inset 0 0 32px rgb(0 0 0 / 45%);
+}
+
+.game-board.is-level-entering {
+  animation: kiln-level-enter 620ms cubic-bezier(0.2, 0.72, 0.32, 1) both;
+}
+
+@keyframes kiln-level-enter {
+  0% {
+    filter: brightness(1.7) saturate(0.65);
+    opacity: 0.35;
+    transform: scale(0.985);
+  }
+  60% {
+    filter: brightness(1.2) saturate(1.1);
+    opacity: 1;
+    transform: scale(1.005);
+  }
+  100% {
+    filter: none;
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .pause-game-button {
@@ -394,6 +493,47 @@ body.is-paused .game-board::after {
   text-shadow: 0 0 18px rgb(116 220 145 / 28%);
 }
 
+.completion-screen.is-success .completion-card {
+  animation: completion-success 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  box-shadow:
+    0 1rem 3rem rgb(0 0 0 / 48%),
+    0 0 34px rgb(116 220 145 / 28%),
+    inset 0 1px rgb(255 255 255 / 8%);
+}
+
+.completion-screen.is-failed .completion-card {
+  animation: completion-failure 500ms ease-out both;
+  box-shadow:
+    0 1rem 3rem rgb(0 0 0 / 48%),
+    0 0 28px rgb(241 106 93 / 24%),
+    inset 0 1px rgb(255 255 255 / 8%);
+}
+
+@keyframes completion-success {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes completion-failure {
+  0% {
+    opacity: 0;
+    transform: translateY(-7px) scale(0.98);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(1px) scale(1.005);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
 .completion-card > p:not(.completion-eyebrow) {
   margin: 0.8rem 0 0;
   color: #f2dfbd;
@@ -438,6 +578,17 @@ body.is-paused .game-board::after {
 
 .completion-card .completion-score-breakdown + .completion-score {
   margin-top: 0.7rem;
+}
+
+.completion-card .completion-points-earned {
+  color: #a7efae;
+  font-size: 0.95rem;
+  font-weight: 850;
+  text-shadow: 0 0 12px rgb(116 220 145 / 35%);
+}
+
+.completion-points-earned[hidden] {
+  display: none;
 }
 
 #score.score-pop {
@@ -568,9 +719,34 @@ body.is-paused .game-board::after {
   color: #fff0d6;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .calibration-indicator.is-warning,
+  .game-board.is-level-entering,
+  .completion-screen.is-success .completion-card,
+  .completion-screen.is-failed .completion-card {
+    animation: none;
+  }
+
+  .score-notification.is-visible {
+    animation-duration: 1ms;
+  }
+}
+
 @media (max-width: 760px), (pointer: coarse) {
   .game-hud {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .calibration-controls {
+    top: 22%;
+  }
+
+  .pause-game-button {
+    right: auto;
+    left: 50%;
+    min-width: 3.75rem;
+    padding-inline: 0.45rem;
+    transform: translateX(-50%);
   }
 
   .touch-controls {
@@ -727,7 +903,7 @@ body.is-playing #gameCanvas {
   }
 
   body.is-playing .game-hud {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 0.4rem;
     margin-bottom: 0.35rem;
   }
