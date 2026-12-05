@@ -56,6 +56,9 @@
   const scoreNotificationDisplay = document.getElementById("scoreNotification");
   const highScoreDisplay = document.getElementById("highScore");
   const soundToggleButton = document.getElementById("soundToggleButton");
+  const musicToggleButton = document.getElementById("musicToggleButton");
+  const musicVolumeSlider = document.getElementById("musicVolumeSlider");
+  const musicVolumeValue = document.getElementById("musicVolumeValue");
   const timerDisplay = document.getElementById("timer");
   const timerHudItem = document.getElementById("timerHudItem");
   const timerWarningDisplay = document.getElementById("timerWarning");
@@ -104,7 +107,8 @@
   const mobileRestartGameButton = document.getElementById("mobileRestartGameButton");
 
   if (!canvas || !gameBoard || !startButton || !levelDisplay || !scoreDisplay ||
-      !soundToggleButton ||
+      !soundToggleButton || !musicToggleButton ||
+      !musicVolumeSlider || !musicVolumeValue ||
       !scoreNotificationDisplay ||
       !highScoreDisplay ||
       !timerDisplay || !timerHudItem || !timerWarningDisplay ||
@@ -198,9 +202,8 @@
     }
 
     unlock() {
-      if (!this.enabled) return;
       const audioContext = this.createContext();
-      if (!audioContext || audioContext.state !== "suspended") return;
+      if (!audioContext || audioContext.state !== "suspended") return audioContext;
 
       const resumeRequest = audioContext.resume();
       if (resumeRequest && typeof resumeRequest.catch === "function") {
@@ -209,6 +212,7 @@
           console.warn("Ceramic Micrometer audio could not be resumed.", error);
         });
       }
+      return audioContext;
     }
 
     setMasterGain(value) {
@@ -443,6 +447,218 @@
 
   const soundEffects = new SoundEffects(soundToggleButton);
 
+  class BackgroundMusic {
+    constructor(effects, toggleButton, volumeSlider, volumeOutput, isGameplayActive) {
+      this.effects = effects;
+      this.button = toggleButton;
+      this.volumeSlider = volumeSlider;
+      this.volumeOutput = volumeOutput;
+      this.isGameplayActive = isGameplayActive;
+      this.enabled = true;
+      this.volume = Number(volumeSlider.value) / 100;
+      this.context = null;
+      this.gain = null;
+      this.source = null;
+      this.buffers = new Map();
+      this.levelNumber = null;
+      this.offset = 0;
+      this.sourceStartedAt = 0;
+      this.available = true;
+
+      this.updateControls();
+      this.button.addEventListener("click", () => this.toggle());
+      this.volumeSlider.addEventListener("input", () => {
+        this.setVolume(Number(this.volumeSlider.value) / 100);
+      });
+    }
+
+    updateControls() {
+      const percent = Math.round(this.volume * 100);
+      this.button.textContent = this.enabled ? "MUSIC ON" : "MUSIC OFF";
+      this.button.setAttribute("aria-pressed", String(this.enabled));
+      this.button.setAttribute(
+        "aria-label",
+        this.enabled ? "Turn background music off" : "Turn background music on"
+      );
+      this.button.title = this.enabled
+        ? "Turn background music off"
+        : "Turn background music on";
+      this.volumeOutput.value = `${percent}%`;
+      this.volumeOutput.textContent = `${percent}%`;
+      this.volumeSlider.setAttribute("aria-valuetext", `${percent} percent`);
+    }
+
+    disable(error) {
+      this.available = false;
+      this.stop(true);
+      if (this.gain) {
+        this.gain.disconnect();
+        this.gain = null;
+      }
+      this.buffers.clear();
+      this.button.disabled = true;
+      this.button.textContent = "MUSIC N/A";
+      this.button.setAttribute("aria-pressed", "false");
+      this.button.setAttribute("aria-label", "Background music is unavailable");
+      this.button.title = "Background music could not be initialized.";
+      this.volumeSlider.disabled = true;
+      console.error("Ceramic Micrometer background music could not be initialized.", error);
+    }
+
+    getContext() {
+      if (!this.available) return null;
+      const audioContext = this.effects.createContext();
+      if (!audioContext) {
+        this.available = false;
+        this.button.disabled = true;
+        this.button.textContent = "MUSIC N/A";
+        this.button.setAttribute("aria-pressed", "false");
+        this.button.setAttribute("aria-label", "Background music is unavailable");
+        this.button.title = "This browser does not support Web Audio.";
+        this.volumeSlider.disabled = true;
+        return null;
+      }
+
+      if (!this.gain) {
+        try {
+          this.context = audioContext;
+          this.gain = audioContext.createGain();
+          this.gain.gain.value = this.volume * 0.55;
+          this.gain.connect(audioContext.destination);
+        } catch (error) {
+          this.disable(error);
+          return null;
+        }
+      }
+      return audioContext;
+    }
+
+    createTrack(levelNumber) {
+      const audioContext = this.context;
+      const track = levelNumber === 1
+        ? {
+            beatSeconds: 0.82,
+            notes: [
+              [392, 196], [440, 220], [523.25, 261.63], [440, 220],
+              [392, 196], [329.63, 164.81], [349.23, 174.61], [392, 196]
+            ]
+          }
+        : {
+            beatSeconds: 0.49,
+            notes: [
+              [392, 196], [493.88, 246.94], [523.25, 261.63], [587.33, 293.66],
+              [523.25, 261.63], [493.88, 246.94], [440, 220], [493.88, 246.94]
+            ]
+          };
+      const duration = track.notes.length * track.beatSeconds;
+      const buffer = audioContext.createBuffer(
+        1,
+        Math.ceil(audioContext.sampleRate * duration),
+        audioContext.sampleRate
+      );
+      const samples = buffer.getChannelData(0);
+
+      track.notes.forEach(([leadFrequency, harmonyFrequency], noteIndex) => {
+        const startSample = Math.floor(
+          noteIndex * track.beatSeconds * audioContext.sampleRate
+        );
+        const noteSamples = Math.floor(
+          track.beatSeconds * 0.78 * audioContext.sampleRate
+        );
+        for (let index = 0; index < noteSamples; index += 1) {
+          const sampleIndex = startSample + index;
+          if (sampleIndex >= samples.length) break;
+          const progress = index / noteSamples;
+          const attack = Math.min(1, progress / 0.08);
+          const release = Math.min(1, (1 - progress) / 0.3);
+          const envelope = Math.min(attack, release);
+          const time = index / audioContext.sampleRate;
+          samples[sampleIndex] += envelope * (
+            Math.sin(2 * Math.PI * leadFrequency * time) * 0.34 +
+            Math.sin(2 * Math.PI * harmonyFrequency * time) * 0.13
+          );
+        }
+      });
+      this.buffers.set(levelNumber, buffer);
+      return buffer;
+    }
+
+    start(levelNumber, resetPosition) {
+      if (!this.enabled || !this.available) return;
+      const audioContext = this.getContext();
+      if (!audioContext) return;
+      this.effects.unlock();
+
+      if (this.source && this.levelNumber === levelNumber && !resetPosition) return;
+      this.stop(Boolean(resetPosition));
+      this.levelNumber = levelNumber;
+      const buffer = this.buffers.get(levelNumber) || this.createTrack(levelNumber);
+      const source = audioContext.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(this.gain);
+      source.onended = () => {
+        source.disconnect();
+        if (this.source === source) this.source = null;
+      };
+      try {
+        source.start(0, this.offset % buffer.duration);
+      } catch (error) {
+        source.disconnect();
+        this.disable(error);
+        return;
+      }
+      this.source = source;
+      this.sourceStartedAt = audioContext.currentTime;
+    }
+
+    stop(resetPosition) {
+      if (this.source) {
+        const source = this.source;
+        this.source = null;
+        source.stop();
+      }
+      if (resetPosition) this.offset = 0;
+    }
+
+    pause() {
+      if (!this.source || !this.context) return;
+      const buffer = this.source.buffer;
+      this.offset = (
+        this.offset + this.context.currentTime - this.sourceStartedAt
+      ) % buffer.duration;
+      this.stop(false);
+    }
+
+    resume() {
+      if (this.enabled && this.isGameplayActive()) {
+        this.start(this.levelNumber || state.levelNumber, false);
+      }
+    }
+
+    setVolume(volume) {
+      this.volume = Math.max(0, Math.min(1, volume));
+      this.updateControls();
+      if (!this.context || !this.gain) return;
+      this.gain.gain.setTargetAtTime(
+        this.volume * 0.55,
+        this.context.currentTime,
+        0.025
+      );
+    }
+
+    toggle() {
+      if (!this.available) return;
+      this.enabled = !this.enabled;
+      this.updateControls();
+      if (this.enabled) {
+        this.resume();
+      } else {
+        this.pause();
+      }
+    }
+  }
+
   function loadHighScore() {
     const savedScore = window.localStorage.getItem(HIGH_SCORE_STORAGE_KEY);
     const parsedScore = Number(savedScore);
@@ -483,6 +699,14 @@
     lastPauseToggleAt: Number.NEGATIVE_INFINITY,
     lastRestartAt: Number.NEGATIVE_INFINITY
   };
+
+  const backgroundMusic = new BackgroundMusic(
+    soundEffects,
+    musicToggleButton,
+    musicVolumeSlider,
+    musicVolumeValue,
+    () => state.phase === "running"
+  );
 
   function animateScoreChange(isPenalty) {
     scoreDisplay.classList.remove("score-pop", "score-loss");
@@ -970,6 +1194,7 @@
       state.dialPointerId = null;
       state.dialLastAngle = null;
       soundEffects.stopRolling(true);
+      backgroundMusic.pause();
       setGameplayControlsEnabled(false);
       setPauseButtonState(true);
       setRestartButtonState(true);
@@ -981,6 +1206,7 @@
       setPauseButtonState(true);
       setRestartButtonState(true);
       document.body.classList.remove("is-paused");
+      backgroundMusic.resume();
       messageDisplay.textContent = "Game resumed.";
     }
   }
@@ -1049,6 +1275,7 @@
     state.dialPointerId = null;
     state.dialLastAngle = null;
     soundEffects.stopRolling(true);
+    backgroundMusic.stop(true);
     setGameplayControlsEnabled(false);
     setPauseButtonState(false);
     setRestartButtonState(false);
@@ -1082,6 +1309,7 @@
     state.dialPointerId = null;
     state.dialLastAngle = null;
     soundEffects.stopRolling(true);
+    backgroundMusic.stop(true);
     setGameplayControlsEnabled(false);
     setPauseButtonState(false);
     setRestartButtonState(false);
@@ -1141,6 +1369,7 @@
     state.destinationReached = false;
     state.bridgeCrossingSoundPlayed = false;
     soundEffects.stopAll();
+    backgroundMusic.stop(true);
     player.reset(START_PLATFORM, DESTINATION_PLATFORM);
     releaseAllInputs();
     levelDisplay.textContent = `LEVEL ${activeLevel.number}`;
@@ -1203,6 +1432,7 @@
     messageDisplay.textContent = activeLevel.number === 1
       ? `Set the micrometer to ${CALIBRATION_TARGET.toFixed(1)} mm with PLUS / MINUS, then roll right.`
       : `Calibrate to ${CALIBRATION_TARGET.toFixed(1)} mm, avoid the moving cracks, and reach the goal before time runs out.`;
+    backgroundMusic.start(activeLevel.number, true);
   }
 
   function restartCurrentLevel() {

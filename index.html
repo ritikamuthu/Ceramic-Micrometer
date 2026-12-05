@@ -119,14 +119,38 @@
             hidden
             disabled
           >Restart</button>
-          <button
-            id="soundToggleButton"
-            class="sound-toggle-button"
-            type="button"
-            aria-label="Turn sound effects off"
-            aria-pressed="true"
-            title="Turn sound effects off"
-          >SOUND ON</button>
+          <div class="audio-controls" aria-label="Audio controls">
+            <button
+              id="soundToggleButton"
+              class="sound-toggle-button"
+              type="button"
+              aria-label="Turn sound effects off"
+              aria-pressed="true"
+              title="Turn sound effects off"
+            >SOUND ON</button>
+            <button
+              id="musicToggleButton"
+              class="music-toggle-button"
+              type="button"
+              aria-label="Turn background music off"
+              aria-pressed="true"
+              title="Turn background music off"
+            >MUSIC ON</button>
+            <label class="music-volume-control" for="musicVolumeSlider">
+              <span aria-hidden="true">VOL</span>
+              <input
+                id="musicVolumeSlider"
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value="35"
+                aria-label="Background music volume"
+                aria-valuetext="35 percent"
+              >
+              <output id="musicVolumeValue" for="musicVolumeSlider">35%</output>
+            </label>
+          </div>
           <div class="calibration-controls" aria-label="Micrometer adjustment controls">
             <button
               id="calibrationMinusButton"
@@ -273,8 +297,9 @@
           turns green. On touch devices, use the on-screen LEFT / RIGHT and
           PLUS / MINUS buttons. Use <strong>Space</strong> to jump when available.
           Press <strong>P</strong> or <strong>Escape</strong>, or choose Pause,
-          to pause and resume the countdown. Use the SOUND ON/OFF button above
-          the scene to mute or restore sound effects.
+          to pause and resume the countdown. Use SOUND ON/OFF and MUSIC ON/OFF
+          above the scene to control sound effects and background music
+          independently; the music volume slider affects music only.
         </p>
       </section>
     </main>

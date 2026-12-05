@@ -400,11 +400,19 @@ h1 {
   opacity: 0.6;
 }
 
-.sound-toggle-button {
+.audio-controls {
   position: absolute;
   z-index: 4;
   top: 0.55rem;
   left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  transform: translateX(-50%);
+}
+
+.sound-toggle-button,
+.music-toggle-button {
   min-width: 5.4rem;
   min-height: 2.75rem;
   padding: 0.4rem 0.65rem;
@@ -417,18 +425,53 @@ h1 {
   font-weight: 850;
   cursor: pointer;
   touch-action: manipulation;
-  transform: translateX(-50%);
 }
 
-.sound-toggle-button[aria-pressed="false"] {
+.sound-toggle-button[aria-pressed="false"],
+.music-toggle-button[aria-pressed="false"] {
   border-color: rgb(229 135 112 / 72%);
   background: linear-gradient(145deg, rgb(86 47 40 / 96%), rgb(48 32 29 / 97%));
   color: #ffb59d;
 }
 
-.sound-toggle-button:focus-visible {
+.sound-toggle-button:focus-visible,
+.music-toggle-button:focus-visible,
+.music-volume-control input:focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
+}
+
+.music-volume-control {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid rgb(255 218 158 / 60%);
+  border-radius: 0.65rem;
+  background: linear-gradient(145deg, rgb(91 55 38 / 96%), rgb(43 32 28 / 97%));
+  box-shadow: 0 4px 12px rgb(12 7 5 / 48%);
+  color: #fff1d2;
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+
+.music-volume-control input {
+  width: 4.1rem;
+  accent-color: var(--gold);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.music-volume-control output {
+  min-width: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.audio-controls button:disabled,
+.music-volume-control input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 body.is-paused .game-board::after {
@@ -914,6 +957,29 @@ body.is-playing #gameCanvas {
   .game-panel {
     padding: 0.7rem;
     border-radius: 0.9rem;
+  }
+
+  .audio-controls {
+    gap: 0.2rem;
+  }
+
+  .sound-toggle-button,
+  .music-toggle-button {
+    min-width: 4.7rem;
+    padding-right: 0.35rem;
+    padding-left: 0.35rem;
+    font-size: 0.6rem;
+  }
+
+  .music-volume-control {
+    gap: 0.15rem;
+    padding-right: 0.3rem;
+    padding-left: 0.3rem;
+    font-size: 0.56rem;
+  }
+
+  .music-volume-control input {
+    width: 3.4rem;
   }
 
   .game-hud {

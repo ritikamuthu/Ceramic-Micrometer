@@ -34,6 +34,11 @@ and level outcomes. Use the SOUND ON/OFF button above the game scene to mute or
 restore audio. Audio starts only after a player interaction, as required by
 browser autoplay policies.
 
+Background music is generated with the Web Audio API: Level 1 uses a calm,
+slower melody and Level 2 a faster arrangement. MUSIC ON/OFF and the volume
+slider control music independently from sound effects. Music pauses with the
+game and stops when a level ends.
+
 ## Scoring
 
 Earn 100 points for calibration and 200 for crossing safely. Level completion
