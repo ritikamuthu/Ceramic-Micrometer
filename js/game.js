@@ -49,6 +49,8 @@
   let BRIDGE_OFFSET_PER_UNIT = activeLevel.bridgeOffsetPerUnit;
   const DIAL_CENTER = { x: 450, y: 250 };
   const DIAL_RADIUS = 58;
+  const MAX_CALIBRATION_PARTICLES = 24;
+  const CALIBRATION_PARTICLES_PER_ADJUSTMENT = 4;
   const canvas = document.getElementById("gameCanvas");
   const gameBoard = document.getElementById("gameBoard");
   const gamePanel = document.getElementById("gamePanel");
@@ -730,6 +732,9 @@
     offsetY: 0,
     calibration: INITIAL_CALIBRATION,
     bridgeOffset: (INITIAL_CALIBRATION - CALIBRATION_TARGET) * BRIDGE_OFFSET_PER_UNIT,
+    dialAngle: -Math.PI / 2 +
+      ((INITIAL_CALIBRATION - CALIBRATION_MIN) /
+        (CALIBRATION_MAX - CALIBRATION_MIN)) * Math.PI * 2,
     dialPointerId: null,
     dialLastAngle: null,
     destinationReached: false,
@@ -737,6 +742,7 @@
     lastPauseToggleAt: Number.NEGATIVE_INFINITY,
     lastRestartAt: Number.NEGATIVE_INFINITY
   };
+  const calibrationParticles = [];
 
   const backgroundMusic = new BackgroundMusic(
     soundEffects,
@@ -1336,6 +1342,7 @@
     );
     if (nextValue === state.calibration) return;
     state.calibration = nextValue;
+    emitCalibrationParticles(amount);
     soundEffects.playCalibration(amount, isDialDrag);
     updateCalibrationDisplay();
     messageDisplay.textContent = `Calibration ${state.calibration.toFixed(1)} mm. Target: ${CALIBRATION_TARGET.toFixed(1)} mm.`;
@@ -1346,6 +1353,14 @@
     const targetOffset = (state.calibration - CALIBRATION_TARGET) * BRIDGE_OFFSET_PER_UNIT;
     const blend = 1 - Math.exp(-10 * deltaSeconds);
     state.bridgeOffset += (targetOffset - state.bridgeOffset) * blend;
+    const dialTargetAngle = -Math.PI / 2 +
+      ((state.calibration - CALIBRATION_MIN) /
+        (CALIBRATION_MAX - CALIBRATION_MIN)) * Math.PI * 2;
+    let dialAngleDelta = dialTargetAngle - state.dialAngle;
+    if (dialAngleDelta > Math.PI) dialAngleDelta -= Math.PI * 2;
+    if (dialAngleDelta < -Math.PI) dialAngleDelta += Math.PI * 2;
+    state.dialAngle += dialAngleDelta * (1 - Math.exp(-16 * deltaSeconds));
+    updateCalibrationParticles(deltaSeconds);
     updateCalibrationDisplay();
 
     const calibrated = isBridgeCalibrated();
@@ -1358,6 +1373,64 @@
         ? "BRIDGE CALIBRATED! Roll right to cross to the destination."
         : "Bridge alignment lost. Recalibrate before crossing.";
     }
+  }
+
+  function emitCalibrationParticles(amount) {
+    const direction = Math.sign(amount);
+    for (let index = 0; index < CALIBRATION_PARTICLES_PER_ADJUSTMENT; index += 1) {
+      if (calibrationParticles.length >= MAX_CALIBRATION_PARTICLES) {
+        calibrationParticles.shift();
+      }
+
+      const spread = Math.random() - 0.5;
+      const lifetime = 0.28 + Math.random() * 0.22;
+      calibrationParticles.push({
+        x: DIAL_CENTER.x + spread * 26,
+        y: bridgeSurfaceY(DIAL_CENTER.x) - 5,
+        vx: direction * (18 + Math.random() * 22) + spread * 24,
+        vy: -35 - Math.random() * 35,
+        age: 0,
+        lifetime,
+        size: 1.2 + Math.random() * 1.5
+      });
+    }
+  }
+
+  function updateCalibrationParticles(deltaSeconds) {
+    for (let index = calibrationParticles.length - 1; index >= 0; index -= 1) {
+      const particle = calibrationParticles[index];
+      particle.age += deltaSeconds;
+      if (particle.age >= particle.lifetime) {
+        calibrationParticles.splice(index, 1);
+        continue;
+      }
+
+      particle.x += particle.vx * deltaSeconds;
+      particle.y += particle.vy * deltaSeconds;
+      particle.vy += 70 * deltaSeconds;
+    }
+  }
+
+  function drawCalibrationParticles() {
+    if (calibrationParticles.length === 0) return;
+
+    context.save();
+    context.globalCompositeOperation = "lighter";
+    for (const particle of calibrationParticles) {
+      const progress = particle.age / particle.lifetime;
+      context.globalAlpha = 1 - progress;
+      context.fillStyle = progress < 0.45 ? "#ffe7a4" : "#f8a65b";
+      context.beginPath();
+      context.arc(
+        particle.x,
+        particle.y,
+        particle.size * (1 - progress * 0.35),
+        0,
+        Math.PI * 2
+      );
+      context.fill();
+    }
+    context.restore();
   }
 
   function getThermalCrackPositions(elapsedSeconds = state.elapsedSeconds) {
@@ -1664,6 +1737,10 @@
     state.calibration = INITIAL_CALIBRATION;
     state.bridgeOffset = (INITIAL_CALIBRATION - CALIBRATION_TARGET) *
       BRIDGE_OFFSET_PER_UNIT;
+    state.dialAngle = -Math.PI / 2 +
+      ((INITIAL_CALIBRATION - CALIBRATION_MIN) /
+        (CALIBRATION_MAX - CALIBRATION_MIN)) * Math.PI * 2;
+    calibrationParticles.length = 0;
     state.dialPointerId = null;
     state.dialLastAngle = null;
     state.destinationReached = false;
@@ -2065,6 +2142,7 @@
     if (advanced) drawThermalCracks();
     drawMicrometerAssembly();
     drawTargetIndicator(isBridgeCalibrated(), time);
+    drawCalibrationParticles();
 
     const vignette = context.createRadialGradient(450, 300, 180, 450, 300, 525);
     vignette.addColorStop(0, "rgba(12, 8, 7, 0)");
@@ -2405,23 +2483,23 @@
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
     context.stroke();
-    if (calibrated) {
-      context.save();
-      context.globalAlpha = 0.7 + (Math.sin(time / 260) + 1) * 0.12;
-      context.shadowColor = "#70f19a";
-      context.shadowBlur = activeLevel.number === 2 ? 28 : 20;
-      context.strokeStyle = "#70f19a";
-      context.lineWidth = 27;
-      context.beginPath();
-      context.moveTo(start.x, start.y);
-      context.lineTo(end.x, end.y);
-      context.stroke();
-      context.shadowBlur = 0;
-      context.globalAlpha = 0.7;
-      context.lineWidth = 17;
-      context.stroke();
-      context.restore();
-    }
+    const bridgePulse = (Math.sin(time / (calibrated ? 260 : 190)) + 1) / 2;
+    const bridgeGlow = calibrated ? "#70f19a" : "#f45c50";
+    context.save();
+    context.globalAlpha = calibrated ? 0.62 + bridgePulse * 0.18 : 0.24 + bridgePulse * 0.1;
+    context.shadowColor = bridgeGlow;
+    context.shadowBlur = calibrated ? (activeLevel.number === 2 ? 28 : 20) : 14;
+    context.strokeStyle = bridgeGlow;
+    context.lineWidth = calibrated ? 27 : 23;
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.stroke();
+    context.shadowBlur = 0;
+    context.globalAlpha = calibrated ? 0.72 : 0.4 + bridgePulse * 0.12;
+    context.lineWidth = calibrated ? 17 : 14;
+    context.stroke();
+    context.restore();
     context.shadowBlur = 0;
     context.shadowOffsetY = 0;
 
@@ -2445,6 +2523,13 @@
     if (calibrated) {
       context.strokeStyle = "rgba(224, 255, 225, 0.9)";
       context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(start.x + 10, start.y - 2);
+      context.lineTo(end.x - 10, end.y - 2);
+      context.stroke();
+    } else {
+      context.strokeStyle = `rgba(255, 111, 91, ${0.48 + bridgePulse * 0.24})`;
+      context.lineWidth = 3;
       context.beginPath();
       context.moveTo(start.x + 10, start.y - 2);
       context.lineTo(end.x - 10, end.y - 2);
@@ -2483,8 +2568,6 @@
   function drawMicrometerAssembly() {
     const x = DIAL_CENTER.x;
     const y = DIAL_CENTER.y;
-    const valueRatio = (state.calibration - CALIBRATION_MIN) /
-      (CALIBRATION_MAX - CALIBRATION_MIN);
 
     const stemY = bridgeSurfaceY(x) - 13;
     const stem = context.createLinearGradient(x - 12, 0, x + 12, 0);
@@ -2537,6 +2620,20 @@
     context.arc(x, y, DIAL_RADIUS - 6, 0, Math.PI * 2);
     context.stroke();
 
+    context.save();
+    context.translate(x, y);
+    context.rotate(state.dialAngle * 0.16);
+    context.strokeStyle = "rgba(255, 215, 148, 0.75)";
+    context.lineWidth = 1.5;
+    for (let tooth = 0; tooth < 32; tooth += 1) {
+      const angle = (tooth / 32) * Math.PI * 2;
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * 54, Math.sin(angle) * 54);
+      context.lineTo(Math.cos(angle) * 59, Math.sin(angle) * 59);
+      context.stroke();
+    }
+    context.restore();
+
     for (let tick = 0; tick < 40; tick += 1) {
       const angle = -Math.PI / 2 + (tick / 40) * Math.PI * 2;
       const majorTick = tick % 5 === 0;
@@ -2557,7 +2654,7 @@
 
     context.save();
     context.translate(x, y);
-    context.rotate(-Math.PI / 2 + valueRatio * Math.PI * 2);
+    context.rotate(state.dialAngle);
     context.strokeStyle = "#ffcf71";
     context.shadowColor = "#ffb34e";
     context.shadowBlur = 8;
@@ -2598,19 +2695,27 @@
     const x = DESTINATION_PLATFORM.x + DESTINATION_PLATFORM.width * 0.83;
     const y = DESTINATION_PLATFORM.y;
     const signalColor = calibrated ? "#78e39a" : "#f16a5d";
-    const signalLabel = calibrated ? "BRIDGE CALIBRATED!" : "ALIGN BRIDGE";
+    const signalLabel = calibrated ? "BRIDGE ALIGNED" : "ALIGN BRIDGE";
     const pulse = 0.82 + (Math.sin(time / 240) + 1) * 0.09;
-    const indicatorRadius = calibrated ? 20 + (Math.sin(time / 240) + 1) : 21;
-    const targetVisibility = 1 - getFogOpacity() * 0.55;
+    const indicatorRadius = calibrated ? 23 + (Math.sin(time / 240) + 1) * 1.5 : 23;
+    const targetVisibility = 1 - getFogOpacity() * 0.2;
 
     context.save();
     context.globalAlpha = targetVisibility;
+    context.fillStyle = "rgba(31, 18, 15, 0.78)";
+    context.strokeStyle = "rgba(255, 213, 135, 0.88)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(x, y, 34, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
     context.save();
     context.globalAlpha = calibrated ? pulse : 0.85 + (pulse - 0.82) * 0.7;
     context.shadowColor = signalColor;
-    context.shadowBlur = calibrated && activeLevel.number === 2 ? 27 : 18;
+    context.shadowBlur = calibrated ? (activeLevel.number === 2 ? 31 : 24) : 20;
     context.strokeStyle = signalColor;
-    context.lineWidth = 3;
+    context.lineWidth = 4;
     context.beginPath();
     context.arc(x, y, indicatorRadius, 0, Math.PI * 2);
     context.stroke();
@@ -2621,9 +2726,25 @@
     context.stroke();
     context.fillStyle = calibrated ? signalColor : "#fff0bd";
     context.beginPath();
-    context.arc(x, y, calibrated ? 4 : 3, 0, Math.PI * 2);
+    context.arc(x, y, calibrated ? 5 : 4, 0, Math.PI * 2);
     context.fill();
     context.restore();
+
+    context.strokeStyle = "rgba(255, 224, 162, 0.95)";
+    context.lineWidth = 2;
+    for (let tick = 0; tick < 4; tick += 1) {
+      const angle = tick * Math.PI / 2;
+      context.beginPath();
+      context.moveTo(
+        x + Math.cos(angle) * (indicatorRadius + 5),
+        y + Math.sin(angle) * (indicatorRadius + 5)
+      );
+      context.lineTo(
+        x + Math.cos(angle) * (indicatorRadius + 10),
+        y + Math.sin(angle) * (indicatorRadius + 10)
+      );
+      context.stroke();
+    }
 
     context.strokeStyle = "rgba(255, 219, 126, 0.9)";
     context.lineWidth = 3;
@@ -2638,10 +2759,19 @@
     context.lineTo(x + 2, y - 43);
     context.closePath();
     context.fill();
-    context.font = calibrated ? "800 8px 'Segoe UI', sans-serif" : "700 10px 'Segoe UI', sans-serif";
+
+    const labelWidth = 128;
+    const labelY = y - 92;
+    roundedRect(context, x - labelWidth / 2, labelY, labelWidth, 24, 7);
+    context.fillStyle = "rgba(31, 18, 15, 0.92)";
+    context.fill();
+    context.strokeStyle = signalColor;
+    context.lineWidth = 1.5;
+    context.stroke();
+    context.font = "800 11px 'Segoe UI', sans-serif";
     context.textAlign = "center";
-    context.fillStyle = signalColor;
-    context.fillText(signalLabel, x, y - 70);
+    context.fillStyle = "#fff3d3";
+    context.fillText(signalLabel, x, labelY + 16);
     context.restore();
   }
 
